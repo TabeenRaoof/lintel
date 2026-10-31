@@ -1,0 +1,38 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+
+# --- Secrets (guardrail 7) ---
+# Real config lives in .env and never gets committed. .env.example holds placeholders only.
+.env
+.env.*
+!.env.example
+
+# --- Document safety net (guardrails 1, 2 and 4) ---
+# No PDF or image is committed by default, so a real NOA dropped in by mistake can't end up in git.
+# If a file is ever needed (e.g. a UI icon), add a narrow exception below with a comment saying why.
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.heic
+*.heif
+*.tif
+*.tiff
+*.webp
+
+# --- Data and outputs ---
+# Generated synthetic documents are never published (guardrail 4).
+data/
+# Public CRA sample NOA, kept locally as a layout reference only.
+reference/
+# Evaluation result rows.
+eval_results/
+
+# --- OS ---
+.DS_Store
