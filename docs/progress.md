@@ -55,3 +55,17 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 4. Take ~20 everyday photos (nothing personal) for the easy negatives; decide on RVL-CDIP.
 5. Run the real held-out set yourself (runbook section 4).
 6. Create the private GitHub repo and push.
+
+## 2026-10-31 afternoon: approvals and the model comparison
+
+**Done**
+- Tabeen approved every Proposed decision (30, 33–47) and the model shortlist (48).
+- Vision checker: thinking turned off in every request (50). Exact tags pinned: Ollama's plain `qwen3-vl` tags are the Thinking versions (49).
+- Found that Ollama 0.33.0 gave Gemma 4 only ~268 image tokens per page (Qwen3-VL gets 1,242). Upgraded Ollama to 0.40.13 with Tabeen's OK, which gives Gemma 569 (52). All three small models rerun on the new version.
+- Evaluation report: a "Document type" section (was the document named correctly, by kind), for rule 3 of decision 51.
+- Demo pack: `python -m lintel.generator.demo` writes eight named, stamped files matching the demo date, each checked in advance.
+- Front-end tests (Vitest, 20), a GitHub Actions workflow, a system diagram in the README, a `photos-manifest` command for the everyday photos.
+
+**Decided:** shortlist approved; how the better model is picked, agreed before running (51); Ollama upgrade (52).
+
+**Open:** tie-break by model origin if Qwen and Gemma tie (53).

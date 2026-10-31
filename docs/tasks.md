@@ -8,7 +8,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | --- | --- |
 | T1–T3 | Done |
 | T4 text-layer rules, T5 generator | Done |
-| T6 negatives | Done with local negatives; RVL-CDIP and Tabeen's ~20 photos pending (decision 45) |
+| T6 negatives | Done with local negatives; Tabeen's ~20 photos pending (`photos-manifest` command and runbook section 6 ready); RVL-CDIP not used (decision 45) |
 | T7 scans and photos | Done (one form per document, decision 41) |
 | T8 OCR rules | Done; test-set results in [results.md](results.md) |
 | T9 model shortlist | Approved Oct 31 ([model-shortlist.md](model-shortlist.md), decision 48) |
@@ -19,7 +19,8 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T15 background check | Built, off by default (conditional on T12) |
 | T16 caseworker flow | Done, including the full per-adult checklist (originally an after-Nov-12 item) |
 | T17 real held-out set | Needs Tabeen (runbook section 4) |
-| T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)) |
+| T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)); demo pack ready (`python -m lintel.generator.demo`, runbook section 5) |
+| Extras | Front-end tests (Vitest, 20 tests); CI workflow for GitHub Actions (runs once the repo is pushed; cut-order item 2, done anyway) |
 
 ## How to read this
 
