@@ -99,3 +99,31 @@ def resolve_files(item: ManifestItem, manifest_path: Path) -> list[Path]:
     """Turn the item's relative file names into full paths next to the manifest."""
     base_folder = manifest_path.parent
     return [base_folder / file_name for file_name in item.files]
+
+
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png"}
+
+
+def photo_manifest(folder: Path) -> list[dict]:
+    """
+    Manifest lines for a folder of everyday photos (T6): each photo is one upload that is not an
+    NOA and should get a warning. The items are tagged "everyday_photo" and get their own
+    manifest, so they're reported apart from the synthetic non-document images.
+    """
+    lines = []
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() not in PHOTO_SUFFIXES:
+            continue
+        stem = path.stem.replace("-", "_")  # ids end in "-<name>"; the report groups on the dash
+        lines.append(
+            ManifestItem(
+                id=f"everyday-{stem}",
+                files=[path.name],
+                dataset=Dataset.EASY_NEGATIVE,
+                input_type=InputType.PHOTO,
+                true_class=DocumentClass.OTHER,
+                accepted_years=[2024],  # any year: a non-NOA should be warned either way
+                tags=["everyday_photo"],
+            ).model_dump(mode="json")
+        )
+    return lines

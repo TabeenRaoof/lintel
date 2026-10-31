@@ -153,3 +153,19 @@ It writes eight SPECIMEN-stamped files with tax years that match a new applicati
 | `06-noa-2025-blurry-photo-p1.jpg` | "We couldn't read this clearly" |
 | `07-housing-office-letter.pdf` | Not an NOA (the document the 7B vision model got wrong) |
 | `08-reassessment-2024-scanned.pdf` | A scanned reassessment: passes |
+
+## 6. Everyday photos for the easy negatives (T6)
+
+About 20 photos of ordinary things that aren't documents: a desk, a meal, a street, a pet, a whiteboard. **Nothing personal**: no faces, screens, mail, addresses, licence plates or documents of any kind.
+
+1. Take them as JPEG. iPhones save HEIC by default, which the portal doesn't accept: Settings → Camera → Formats → Most Compatible, or export as JPEG.
+2. Put them in `data/everyday/` (gitignored, never committed).
+3. Write the manifest and run the checks:
+   ```bash
+   uv run python -m lintel.evaluation photos-manifest data/everyday
+   uv run python -m lintel.evaluation run --manifest data/everyday/manifest.jsonl --backend rules \
+     --out eval_results/everyday-rules.jsonl --report-out eval_results/everyday-rules.md
+   ```
+   Repeat with `--backend vlm:<model>` for the vision models.
+
+Every photo should get a warning. The "Document type" section of the report shows whether the warning says "not an NOA" (right) or "couldn't read this" (the synthetic non-document images get the second; real photos are the real test).

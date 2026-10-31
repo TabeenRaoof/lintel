@@ -20,10 +20,12 @@ Command line for the evaluation.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from lintel.evaluation.backends import BACKEND_HELP, make_verifier
+from lintel.evaluation.manifest import photo_manifest
 from lintel.evaluation.metrics import build_report, compare_runs
 from lintel.evaluation.runner import load_rows, run_evaluation, stderr_log
 
@@ -54,7 +56,19 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("results_a", type=Path)
     compare.add_argument("results_b", type=Path)
 
+    photos = commands.add_parser(
+        "photos-manifest", help="write a manifest for a folder of everyday photos (not NOAs)"
+    )
+    photos.add_argument("folder", type=Path)
+
     args = parser.parse_args(argv)
+
+    if args.command == "photos-manifest":
+        lines = photo_manifest(args.folder)
+        manifest_path = args.folder / "manifest.jsonl"
+        manifest_path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        print(f"{len(lines)} photos -> {manifest_path}", file=sys.stderr)
+        return 0
 
     if args.command == "compare":
         print(

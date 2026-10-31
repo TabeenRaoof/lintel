@@ -291,3 +291,18 @@ def test_real_set_type_section_groups_by_class_not_item():
 
     assert "| other | 1 of 2 |" in report
     assert "r01" not in report and "r02" not in report
+
+
+def test_photos_manifest_lists_every_photo_as_a_non_noa(tmp_path):
+    from lintel.evaluation.__main__ import main
+
+    (tmp_path / "IMG-0001.jpg").write_bytes(b"\xff\xd8")
+    (tmp_path / "cat.PNG").write_bytes(b"\x89PNG")
+    (tmp_path / "notes.txt").write_text("not a photo")
+
+    assert main(["photos-manifest", str(tmp_path)]) == 0
+    items = load_manifest(tmp_path / "manifest.jsonl")
+
+    assert [item.id for item in items] == ["everyday-IMG_0001", "everyday-cat"]
+    assert all(item.true_class == DocumentClass.OTHER and not should_pass(item) for item in items)
+    assert all(item.tags == ["everyday_photo"] for item in items)
