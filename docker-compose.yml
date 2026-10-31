@@ -1,0 +1,77 @@
+# One-command demo:  docker compose up --build
+#
+#   app    FastAPI + the built React front end, on http://localhost:8000
+#   db     Postgres (host port 55432, to avoid clashing with other local databases)
+#   worker the background thorough check (only with --profile thorough)
+#   ollama the model server, only for Linux GPU hosts such as the DGX Spark (--profile gpu).
+#          On the Mac, Ollama runs natively instead (decision 2), reached at host.docker.internal.
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: lintel
+      POSTGRES_USER: lintel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lintel -d lintel"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    environment: &app_env
+      DATABASE_URL: postgresql+psycopg://lintel:${POSTGRES_PASSWORD}@db:5432/lintel
+      STORAGE_DIR: /data/uploads
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+      SEED_CASEWORKER_PASSWORD: ${SEED_CASEWORKER_PASSWORD:?set SEED_CASEWORKER_PASSWORD in .env}
+      FAST_BACKEND: ${FAST_BACKEND:-rules}
+      THOROUGH_BACKEND: ${THOROUGH_BACKEND:-}
+      OLLAMA_URL: ${OLLAMA_URL_FROM_DOCKER:-http://host.docker.internal:11434}
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  worker:
+    build: .
+    profiles: ["thorough"]
+    command: ["python", "-m", "lintel.app.worker"]
+    environment: *app_env
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["gpu"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  pgdata:
+  uploads:
+  ollama:

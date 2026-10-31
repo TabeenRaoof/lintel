@@ -1,0 +1,37 @@
+"""
+Settings, read from environment variables (guardrail 7: no secrets in the repo).
+
+See .env.example for every variable with a placeholder value.
+"""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _bool(name: str, default: bool) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes")
+
+
+@dataclass
+class Settings:
+    database_url: str = field(
+        default_factory=lambda: os.environ.get("DATABASE_URL", "sqlite:///data/lintel-dev.db")
+    )
+    storage_dir: Path = field(
+        default_factory=lambda: Path(os.environ.get("STORAGE_DIR", "data/uploads"))
+    )
+    # Signs the caseworker session cookie. Must be set to a long random value outside dev.
+    session_secret: str = field(
+        default_factory=lambda: os.environ.get("SESSION_SECRET", "dev-only-change-me")
+    )
+    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE", False))
+    # Which checker runs at upload (fast tier) and, optionally, in the background (thorough).
+    fast_backend: str = field(default_factory=lambda: os.environ.get("FAST_BACKEND", "rules"))
+    thorough_backend: str = field(default_factory=lambda: os.environ.get("THOROUGH_BACKEND", ""))
+    max_upload_mb: int = field(default_factory=lambda: int(os.environ.get("MAX_UPLOAD_MB", "15")))
+    max_files_per_upload: int = 10
+
+
+def get_settings() -> Settings:
+    return Settings()
