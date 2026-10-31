@@ -27,6 +27,23 @@ upload (1..n files) ──▶ verify_document()
                       ──▶ warning messages for the applicant, full detail for the caseworker
 ```
 
+### The running system
+
+```mermaid
+flowchart LR
+  applicant["Applicant's browser<br/>(private link)"] -- "upload" --> api
+  caseworker["Caseworker's browser<br/>(sign-in)"] --> api
+  subgraph server["Lintel (Docker Compose)"]
+    api["FastAPI<br/>fast check, about 1 s"] --> db[("Postgres<br/>applications, checks,<br/>overrides, audit log")]
+    api --> files[("Uploaded files<br/>random names")]
+    worker["Worker<br/>thorough check (optional)"] --> db
+  end
+  api -. "optional" .-> ollama["Ollama<br/>self-hosted vision model"]
+  worker -.-> ollama
+```
+
+Every query is scoped to the caseworker's agency, with a test that proves one agency can't see another's applications. Applicants see plain-language warnings only; caseworkers see every check, can override any verdict with a note, and every change lands in the audit log.
+
 ## Setup
 
 Requires [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for the project), Tesseract (`brew install tesseract`), and Node for the front end.
@@ -36,6 +53,7 @@ uv sync                       # Python dependencies
 cp .env.example .env          # then put real random values in it
 uv run pytest                 # tests
 uv run ruff check .           # lint
+cd frontend && npm install && npm test    # front-end tests
 ```
 
 ## Run it
@@ -50,6 +68,12 @@ Or without Docker (SQLite), and the full evaluation and model commands: see [doc
 uv run python -m lintel.generator --out data/test --seed 7331                  # synthetic test set
 uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
     --backend rules --out eval_results/test-rules.jsonl                       # evaluate
+```
+
+For the live demo, generate eight named files that match a new application on the demo date, each checked in advance:
+
+```bash
+uv run python -m lintel.generator.demo --out data/demo --application-date 2026-11-12
 ```
 
 On the Mac, run Ollama natively (not in Docker), so it can use the GPU: `ollama serve`.
@@ -68,11 +92,12 @@ src/lintel/
     pipeline.py     text layer, else OCR (the "rules" checker)
     vlm.py          a self-hosted vision model reads page 1 (via Ollama)
   evaluation/     manifests, the resumable runner, metrics with 95% upper bounds, CLI
-  generator/      synthetic NOAs, reassessments, negatives, scans and photos (all stamped)
+  generator/      synthetic NOAs, reassessments, negatives, scans and photos (all stamped),
+                  and the demo pack
   app/            FastAPI portal: applicant and caseworker APIs, models, audit, worker
 frontend/         React (TypeScript, Vite) front end
 migrations/       Alembic database migrations
-tests/            pytest
+tests/            pytest (the front end's tests sit next to its components)
 docs/             decisions, tasks, progress, results, runbooks, model shortlist
 data/             local only (gitignored): generated datasets, uploads
 reference/        local only (gitignored): CRA's public sample NOA, a layout reference
