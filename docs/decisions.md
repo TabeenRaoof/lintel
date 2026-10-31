@@ -82,6 +82,17 @@ Made while Tabeen slept (decision 32), each needed to keep building. Tabeen appr
 | 46 | Warning wording | Drafts in `src/lintel/app/messages.py`, one per issue, from the spec's generic text. | Decision 11: Claude drafts, Tabeen edits. | Decided (approved Oct 31) |
 | 47 | A model for debugging | `qwen2.5vl:7b` pulled on the Mac (the Build Plan's named baseline for debugging). Nothing else downloaded. | The shortlist needs approval first. | Decided (approved Oct 31) |
 
+## 2026-10-31 afternoon: model comparison
+
+| # | Topic | Decision | Why | Status |
+| --- | --- | --- | --- | --- |
+| 48 | Model shortlist (T9) | Approved. The small tier is compared on the Mac first: `qwen3-vl:8b` and `gemma4:12b` against the `qwen2.5vl:7b` baseline, each tested separately on the same 600 test items. | Tabeen: test both separately and see which does better. | Decided |
+| 49 | Exact model tags | Instruction-tuned versions at Q4_K_M, named in full: `qwen3-vl:8b-instruct`, `gemma4:12b-it-q4_K_M`; on the Spark `qwen3-vl:32b-instruct`, `gemma4:31b-it-q4_K_M`. | Ollama's plain `qwen3-vl:8b` and `:32b` tags are the Thinking versions, and `gemma4:12b`'s default tag doesn't state its quantization. Same quantization as the 7B baseline. | Decided (follows 48 and 50) |
+| 50 | Thinking mode | Off for every model (`think: false` in each request). | Fair comparison and a fast check; a model that reasons first could run out of output tokens before writing the JSON. | Decided |
+| 51 | How the better model is picked | Agreed before running, in this order: (1) fewer false rejections, (2) fewer misses, (3) the housing-office letters (hard negatives) labelled correctly, (4) fewer tax-year errors on readable documents, (5) p95 latency, where over 10 s rules a model out of the fast check. A difference of one or two errors on ~300 items counts as a tie. | So the results pick the model, not us after seeing them. | Decided |
+| 52 | Ollama version | Upgraded with Homebrew from 0.33.0 to 0.40.13; all three small models rerun on it. Every model gets the same page-1 image (longest side 1280 px). The 0.33.0 results are kept in `eval_results/ollama-0.33/`. | Ollama 0.33.0 gave Gemma 4 a fixed ~268 image tokens per page (its lowest useful budget); 0.34.1+ picks the budget from the image size (measured: 569 tokens for our page, against 1,242 for Qwen3-VL and 1,612 for Qwen2.5-VL). Tabeen chose to upgrade and rerun all three. | Decided |
+| 53 | Tie-break by model origin | If Qwen and Gemma tie on rule 51, whether to prefer the non-Chinese model (procurement, Build Plan finding 16). | Business question. | Open |
+
 ### Note on the portal name (row 8)
 
 A quick web search on 2026-10-31 (not a trademark search) found:

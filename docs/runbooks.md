@@ -18,31 +18,37 @@ uv run python -m lintel.generator --out data/test --seed 7331
 
 ## 1. Mac: vision-model benchmark (T10)
 
-Ollama runs natively on the Mac (decision 2).
+Ollama runs natively on the Mac (decision 2). **It must be 0.34.1 or later** (`ollama --version`; the Mac has 0.40.13 since decision 52). Older versions give Gemma 4 a fixed, low image budget (~268 tokens per page), which handicaps it on small text.
+
+**Use the exact tags below.** Ollama's plain `qwen3-vl:8b` and `qwen3-vl:32b` tags point to the *Thinking* versions, and `gemma4:12b`'s default tag doesn't say which quantization it is. Every model here is the instruction-tuned version at Q4_K_M, the same as the 7B baseline (decision 49).
 
 ```bash
-ollama serve                       # or open the Ollama app
-ollama pull qwen2.5vl:7b           # the Build Plan's baseline (already pulled overnight)
-ollama pull qwen3-vl:8b            # after approving the shortlist (docs/model-shortlist.md)
-ollama pull gemma4:12b
+ollama serve                         # or open the Ollama app
+ollama pull qwen2.5vl:7b             # the Build Plan's baseline
+ollama pull qwen3-vl:8b-instruct
+ollama pull gemma4:12b-it-q4_K_M
 ```
 
-The 20-item benchmark per model. It runs on the dev set, so the choice of model doesn't peek at the test set:
+The 20-item check per model runs on the dev set, so nothing about the model is tuned on the test set:
 
 ```bash
-for model in qwen2.5vl:7b qwen3-vl:8b gemma4:12b; do
+for model in qwen2.5vl:7b qwen3-vl:8b-instruct gemma4:12b-it-q4_K_M; do
   uv run python -m lintel.evaluation run --manifest data/dev/manifest.jsonl \
     --backend "vlm:$model" --limit 20 --out "eval_results/bench-${model//[:\/]/_}.jsonl" \
     --report-out "eval_results/bench-${model//[:\/]/_}.md"
 done
 ```
 
-Then, for the model you pick, the full test set:
+Then the full test set for **each** model, one request at a time so the latency numbers are comparable (decision 51):
 
 ```bash
-uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
-  --backend vlm:qwen3-vl:8b --workers 2 --out eval_results/test-vlm-qwen3-vl-8b.jsonl \
-  --report-out eval_results/test-vlm-qwen3-vl-8b.md
+for model in qwen3-vl:8b-instruct gemma4:12b-it-q4_K_M; do
+  uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
+    --backend "vlm:$model" --out "eval_results/test-vlm-${model//[:\/]/_}.jsonl" \
+    --report-out "eval_results/test-vlm-${model//[:\/]/_}.md"
+done
+uv run python -m lintel.evaluation compare eval_results/test-vlm-qwen3-vl_8b-instruct.jsonl \
+  eval_results/test-vlm-gemma4_12b-it-q4_K_M.jsonl
 ```
 
 A run that stops halfway resumes where it left off if you rerun the same command.
@@ -62,10 +68,10 @@ scp lintel-spark.tgz <user>@<spark-host>:~
 # On the Spark
 mkdir lintel && cd lintel && tar xzf ../lintel-spark.tgz
 curl -LsSf https://astral.sh/uv/install.sh | sh        # if uv isn't there
-ollama --version || curl -fsSL https://ollama.com/install.sh | sh   # needs sudo
+ollama --version || curl -fsSL https://ollama.com/install.sh | sh   # needs sudo; must be 0.34.1+ (decision 52)
 ollama serve &                                          # if not already running
-ollama pull qwen3-vl:32b
-ollama pull gemma4:31b
+ollama pull qwen3-vl:32b-instruct     # not plain :32b, which is the Thinking version
+ollama pull gemma4:31b-it-q4_K_M
 journalctl -u ollama --no-pager | tail -50              # record the model/quant lines it logs
 ```
 
@@ -74,7 +80,7 @@ Session 1 checklist, about 60 minutes:
 1. **20-item benchmark per model** (about 5 minutes each):
    ```bash
    uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
-     --backend vlm:qwen3-vl:32b --limit 20 --out eval_results/spark-bench-qwen3-vl-32b.jsonl
+     --backend vlm:qwen3-vl:32b-instruct --limit 20 --out eval_results/spark-bench-qwen3-vl-32b.jsonl
    ```
 2. **Parallel requests:** rerun with `--workers 4` into a new `--out` file and compare seconds per item. If faster, use it for the full run. (Ollama's `OLLAMA_NUM_PARALLEL` setting may need raising.)
 3. **Image resolution check** (Build Plan finding 14): if tax-year errors cluster on photos, raise `IMAGE_MAX_SIDE` in `src/lintel/verification/vlm.py` (default 1280) and rerun the 20 items.
@@ -86,7 +92,7 @@ Copy results back after every session: `scp <user>@<spark-host>:~/lintel/eval_re
 
 ```bash
 nohup uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
-  --backend vlm:qwen3-vl:32b --workers 4 --out eval_results/test-vlm-qwen3-vl-32b.jsonl \
+  --backend vlm:qwen3-vl:32b-instruct --workers 4 --out eval_results/test-vlm-qwen3-vl-32b.jsonl \
   --report-out eval_results/test-vlm-qwen3-vl-32b.md > run.log 2>&1 &
 ```
 

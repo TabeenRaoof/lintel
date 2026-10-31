@@ -2,7 +2,7 @@
 
 Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
-## Status after the overnight build (2026-10-31)
+## Status (updated 2026-10-31 afternoon)
 
 | Task | Status |
 | --- | --- |
@@ -11,8 +11,8 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T6 negatives | Done with local negatives; RVL-CDIP and Tabeen's ~20 photos pending (decision 45) |
 | T7 scans and photos | Done (one form per document, decision 41) |
 | T8 OCR rules | Done; test-set results in [results.md](results.md) |
-| T9 model shortlist | Drafted ([model-shortlist.md](model-shortlist.md)), **awaiting approval** |
-| T10 vision backend | Done; `qwen2.5vl:7b` benchmarked; other candidates wait for T9 |
+| T9 model shortlist | Approved Oct 31 ([model-shortlist.md](model-shortlist.md), decision 48) |
+| T10 vision backend | Done; small-tier comparison (`qwen2.5vl:7b`, `qwen3-vl:8b-instruct`, `gemma4:12b-it-q4_K_M`) running on the full test set |
 | T11, T12 Spark | Runbook ready ([runbooks.md](runbooks.md)); needs Tabeen and a slot |
 | T13 app skeleton | Done (FastAPI, Postgres, Alembic, Compose, Dockerfile, React) |
 | T14 applicant flow | Done |
