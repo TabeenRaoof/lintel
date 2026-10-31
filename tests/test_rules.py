@@ -218,7 +218,8 @@ def test_other_cra_documents(rng, fake, tmp_path, builder, looks_like):
 def test_agency_letter_asking_for_an_noa_is_not_one(rng, fake, tmp_path):
     letter = negatives.build_agency_letter(rng, make_person(fake, rng), 2026, fake)
     result = check(save(letter, tmp_path))
-    assert result.document_class in (DocumentClass.OTHER, DocumentClass.OTHER_CRA)
+    assert result.document_class == DocumentClass.OTHER
+    assert result.looks_like is None  # not "T1 return", though it mentions the tax return
     assert result.issues == [Issue.NOT_NOA]
 
 

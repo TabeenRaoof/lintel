@@ -317,7 +317,9 @@ def read_page(page: PageText) -> PageFindings:
 LOOKS_LIKE_RULES = [
     ("GST/HST notice", ["gst/hst"]),
     ("Canada child benefit notice", ["canada child benefit"]),
-    ("T1 income tax return", ["t1 general", "income tax and benefit return"]),
+    # "T1" itself must appear: a housing office's letter asking for the NOA also mentions the
+    # "income tax and benefit return" and must not be labelled a T1 (found on the test set).
+    ("T1 income tax return", ["t1 general", " t1 "]),
     ("T4 slip", ["statement of remuneration paid", " t4 "]),
 ]
 

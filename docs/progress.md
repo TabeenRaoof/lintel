@@ -31,3 +31,27 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 7. **App:** T13 skeleton (FastAPI, Postgres, Alembic, Docker Compose, seed data), T14 applicant flow, T16 caseworker flow with the agency-isolation test, React front end.
 
 **Left for Tabeen (needs a decision, his machine time, or his documents):** approving the model shortlist and downloading models beyond the 7B baseline, Spark sessions, the real held-out evaluation, the RVL-CDIP license call, his ~20 everyday photos, the GitHub repo.
+
+## 2026-10-31 overnight: what got done
+
+**Done** (every step committed separately; 106+ tests pass; lint clean)
+- **T3** evaluation script: resumable, parallel, per-row runtime details, exact 95% upper bounds, aggregate-only mode for the real set, and a `compare` command.
+- **T4–T7** text-layer rules and synthetic generator: NOAs and reassessments, hard and easy negatives, scans and phone photos, all stamped. Dev set (seed 2026) and held-out test set (seed 7331).
+- **T8** OCR backend: page flattening, read-best orientation, tilt and lighting correction, readability thresholds tuned on dev only.
+- **T9** model shortlist drafted; **T10** vision backend, with `qwen2.5vl:7b` run on the full test set.
+- **T13–T16** the portal: FastAPI, Postgres, Alembic, Compose, Dockerfile; applicant and caseworker flows; agency-isolation test; audit log; background worker (off by default). React front end (built by a sub-agent, reviewed, checked end to end in a headless browser).
+- Docs: [results.md](results.md), [runbooks.md](runbooks.md), [model-shortlist.md](model-shortlist.md), [presentation-outline.md](presentation-outline.md), decisions 29–47.
+
+**Results** (synthetic test set; see [results.md](results.md))
+- Rules pipeline: 1/283 false rejections (≤ 1.7%), 0/317 misses (≤ 0.9%), year right on 350/350 readable NOAs, p95 1.7 s (text PDFs 10 ms).
+- qwen2.5vl:7b: the same outcomes, 4–5 times slower, and certain (confidence 1.0) but wrong on every housing-office letter asking for an NOA. It doesn't beat the rules on synthetic data.
+
+**Decided:** application date set at creation, Pacific time, caseworker-only changes (29); early-year window not demoed (31).
+
+**Next (for Tabeen)**
+1. Review the Proposed decisions (rows 30, 33–47), especially the warning wording (`src/lintel/app/messages.py`) and the completeness refinement (33).
+2. Approve or change the model shortlist; then the Mac benchmark (runbook section 1).
+3. Nov 2 DGX intro: ask the organizer questions; book Spark slot 1 for Nov 5–6.
+4. Take ~20 everyday photos (nothing personal) for the easy negatives; decide on RVL-CDIP.
+5. Run the real held-out set yourself (runbook section 4).
+6. Create the private GitHub repo and push.

@@ -35,10 +35,10 @@ On a held-out synthetic test set (600 uploads; thresholds tuned on a separate de
 | False rejections | 1/283 (upper bound 1.7%) | under 2% |
 | Misses | 0/317 (upper bound 0.9%) | under 2% |
 | Tax year on readable documents | 350/350 | 99% |
-| 95th-percentile latency | 1.6 s (text PDFs 10 ms) | 5–10 s |
+| 95th-percentile latency | 1.7 s (text PDFs 10 ms) | 5–10 s |
 
 - Talk about the upper bound: 0 errors in 150 items still means "up to 2%". That's why the targets need hundreds of test items, and why the 10–20 real photos are reported as counts, not percentages.
-- Vision model: *(fill in from results.md: qwen2.5vl:7b on the Mac, and the large model from the Spark runs)*. The two-tier design survives only if the large model beats the small one on hard negatives.
+- Vision model on the Mac (qwen2.5vl:7b): the same outcome as the rules on all 600 items, 4–5 times slower (8.0 s p95), and it called every housing-office letter asking for an NOA an NOA, with its own confidence at 1.0. A strong slide: "the model was certain, and wrong; that's why model confidence never drives a decision here." Large model from the Spark: *(fill in)*. The two-tier design survives only if the large model beats the small one on hard negatives.
 - Real held-out set: *(fill in counts from runbook section 4)*.
 
 ## 5. Honest limits and what's next (1 min)
