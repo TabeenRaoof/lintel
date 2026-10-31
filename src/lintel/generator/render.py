@@ -82,12 +82,22 @@ def _table_background(height: int, width: int, rng: random.Random) -> np.ndarray
     return cv2.GaussianBlur(background, (0, 0), 3)
 
 
+TURNS = {
+    "rotated_90": cv2.ROTATE_90_CLOCKWISE,
+    "rotated_270": cv2.ROTATE_90_COUNTERCLOCKWISE,
+    "rotated_180": cv2.ROTATE_180,
+}
+
+
 def photograph(
-    page: np.ndarray, rng: random.Random, unreadable: bool = False
+    page: np.ndarray, rng: random.Random, unreadable: bool = False, turn: str | None = None
 ) -> tuple[np.ndarray, list[str]]:
     """
     Turn a clean page image into a phone-style photo. Returns the photo and tags describing
     what was done (e.g. "rotated_90").
+
+    `turn` forces the orientation ("upright" or a key of TURNS) instead of a random one; the demo
+    pack uses it so a sideways photo is always sideways.
     """
     tags: list[str] = []
     page_h, page_w = page.shape[:2]
@@ -135,31 +145,45 @@ def photograph(
             photo = photo.astype(np.uint8)
             tags.append("degraded:dark")
 
-    # 5. Sometimes taken sideways or upside down (the checker must fix rotation first).
-    turn = rng.random()
-    if turn < 0.08:
-        photo = cv2.rotate(photo, cv2.ROTATE_90_CLOCKWISE)
-        tags.append("rotated_90")
-    elif turn < 0.14:
-        photo = cv2.rotate(photo, cv2.ROTATE_90_COUNTERCLOCKWISE)
-        tags.append("rotated_270")
-    elif turn < 0.17:
-        photo = cv2.rotate(photo, cv2.ROTATE_180)
-        tags.append("rotated_180")
+    # 5. Sometimes taken sideways or upside down (the checker must fix rotation first). The
+    #    random draws are the same whether or not `turn` is given, so seeded datasets don't change.
+    draw = rng.random()
+    if draw < 0.08:
+        random_turn = "rotated_90"
+    elif draw < 0.14:
+        random_turn = "rotated_270"
+    elif draw < 0.17:
+        random_turn = "rotated_180"
     else:
-        photo = _rotate_small(photo, rng.uniform(-4, 4), border=(90, 80, 70))
+        random_turn = "upright"
+    tilt = rng.uniform(-4, 4) if random_turn == "upright" else 0.0
+    turn = turn or random_turn
+    if turn in TURNS:
+        photo = cv2.rotate(photo, TURNS[turn])
+        tags.append(turn)
+    else:
+        photo = _rotate_small(photo, tilt, border=(90, 80, 70))
 
     return photo, tags
 
 
 def save_photos(
-    pages: list[np.ndarray], out_dir: Path, stem: str, rng: random.Random, unreadable: bool = False
+    pages: list[np.ndarray],
+    out_dir: Path,
+    stem: str,
+    rng: random.Random,
+    unreadable: bool = False,
+    turns: list[str | None] | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Photograph each page into its own JPEG. Returns (file names, tags)."""
+    """Photograph each page into its own JPEG. Returns (file names, tags).
+
+    `turns` optionally fixes each page's orientation (see photograph()); None keeps it random.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     names, all_tags = [], []
-    for number, page in enumerate(pages, start=1):
-        photo, tags = photograph(page, rng, unreadable=unreadable)
+    turns = turns or [None] * len(pages)
+    for number, (page, turn) in enumerate(zip(pages, turns, strict=True), start=1):
+        photo, tags = photograph(page, rng, unreadable=unreadable, turn=turn)
         name = f"{stem}-p{number}.jpg"
         (out_dir / name).write_bytes(_jpeg_bytes(photo, quality=rng.randint(60, 90)))
         names.append(name)

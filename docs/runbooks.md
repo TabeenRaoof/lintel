@@ -135,8 +135,21 @@ cd frontend && npm install && npm run dev      # http://localhost:5173, proxies 
 
 Demo users: `casey.ontario` and `jordan.ontario` (Northbrook Housing Office, ON), `riley.alberta` (Prairie Gate Housing Services, AB), with the password from `SEED_CASEWORKER_PASSWORD`.
 
-Demo documents: use synthetic files from `data/test/files/`:
-- a clean pass: a `positive-*.pdf`;
-- a phone-photo pass: `positive-*-p1.jpg` plus `-p2.jpg`;
-- warnings: a `wrong-year-*`, a `page1-only-*` and a `t4-*` file;
-- unreadable: a photo tagged `degraded:*` in the manifest.
+Demo documents: generate the demo pack the day before, with the demo's date:
+
+```bash
+uv run python -m lintel.generator.demo --out data/demo --application-date 2026-11-12
+```
+
+It writes eight SPECIMEN-stamped files with tax years that match a new application on that date, checks each one with the rules pipeline, and writes `data/demo/README.md`: which slot to upload each file to, the result it should get, and the applicant's exact message. If any line says DIFFERENT, don't use that file on stage.
+
+| File | Shows |
+| --- | --- |
+| `01-noa-2024-downloaded.pdf` | The everyday case: "Looks good, tax year 2024 found" |
+| `02-noa-2025-photos-p1.jpg` + `-p2.jpg` | Two phone photos, page 2 sideways: passes |
+| `03-noa-2021-wrong-year.pdf` | The warning names the year found and the year needed |
+| `04-t4-slip.pdf` | "It looks like a T4 slip" |
+| `05-noa-2024-page-1-only.pdf` | Missing pages |
+| `06-noa-2025-blurry-photo-p1.jpg` | "We couldn't read this clearly" |
+| `07-housing-office-letter.pdf` | Not an NOA (the document the 7B vision model got wrong) |
+| `08-reassessment-2024-scanned.pdf` | A scanned reassessment: passes |
