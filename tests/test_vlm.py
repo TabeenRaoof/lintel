@@ -89,6 +89,7 @@ def test_only_page_one_is_sent_with_a_schema(noa_pdf):
         "confidence",
     ]
     assert request["options"]["temperature"] == 0
+    assert request["think"] is False  # thinking models answer straight away
 
 
 def test_model_saying_wrong_year_gives_wrong_year(noa_pdf):

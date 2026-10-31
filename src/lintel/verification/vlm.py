@@ -122,6 +122,10 @@ class VisionVerifier:
                     }
                 ],
                 "format": ANSWER_SCHEMA,
+                # No reasoning before the answer: it would slow every check, and a thinking model
+                # could use up num_predict before writing the JSON. Ignored by models that
+                # can't think (checked on qwen2.5vl:7b).
+                "think": False,
                 "stream": False,
                 "options": {"temperature": 0, "num_predict": 120},
                 "keep_alive": "15m",
