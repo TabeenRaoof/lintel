@@ -60,6 +60,28 @@ Tabeen found a 4-page reassessment on a public website (tax year 2013) and share
 | 31 | Early-year window in the demo | Not demoed. It stays implemented and tested (default on, June 1), but the demo needs no special dates or settings screen for it. | Tabeen: not the purpose of the demo. | Decided |
 | 32 | Overnight work, Oct 31 | Tabeen asked Claude to plan and build everything that doesn't need him while he sleeps. Where an open question blocks work, Claude takes the Build Plan's proposed default, marks it **Proposed** here, and keeps going. Everything Proposed is for review. | Tabeen's instruction. | Decided |
 
+## 2026-10-31 overnight (all Proposed, for Tabeen's review)
+
+Made while Tabeen slept (decision 32). Each was needed to keep building; none is final until reviewed.
+
+| # | Topic | Proposal | Why | Status |
+| --- | --- | --- | --- | --- |
+| 33 | Completeness, refined | Rule 3 of row 15 becomes "the highest "Page N" read is not more than the number of NOA pages received" instead of "no gaps in the numbers found". "Date issued" (only on page 1) also counts as page 1 being present. | OCR misses some "Page N" markers on photos, and photos can arrive out of order; the old rule then saw false gaps. Same intent, more robust. | Proposed |
+| 34 | Applicant access | A private link per application (the Build Plan's proposal). Only a SHA-256 hash of the token is stored. | So a database leak doesn't hand out working links. Weak compared with accounts (Build Plan finding 20); fine for the demo. | Proposed |
+| 35 | Full-time student status | The applicant declares it when listing the household; a caseworker can mark it not verified (stored, no screen yet). Declared students 18+ get no NOA slots. | Build Plan's proposal. | Proposed |
+| 36 | Proof of Income Statement | Not supported for Nov 12 (stretch, as planned). | Time. | Proposed |
+| 37 | No-NOA path | Not built. The open product question stays open. | Needs Tabeen's client knowledge. | Proposed |
+| 38 | Application date if a correct NOA never arrives | Holds indefinitely; nothing expires it. | No rule given; easiest to change later. | Proposed |
+| 39 | React details | TypeScript and Vite; no component kit (hand-written CSS, generic look, no external fonts or CDNs); caseworker sessions in a signed, HTTP-only, SameSite=Lax cookie (8 hours). | Fewest dependencies; nothing loaded from third parties; same-origin cookies need no token handling in the browser. | Proposed |
+| 40 | Development vs test data | Thresholds and rules were tuned only on the development set (seed 2026). Reported results come from a separate test set (seed 7331) generated after tuning ended. | Tuning and reporting on the same data overstates accuracy. | Proposed |
+| 41 | One input type per synthetic document | Each generated document is rendered once, as a text PDF, a scan or photos (about a third each), so ~600 items mean ~600 model calls. This changes T7's done-when ("every positive in all three forms"). | Keeps Spark time at the Build Plan's ~600 calls; results are still reported per input type. | Proposed |
+| 42 | OCR pipeline design | Find and flatten the page (edges first, then brightness); orientation by trying turns and keeping the best read (Tesseract's own orientation detection proved unreliable on photos); straighten remaining tilt; divide out uneven lighting before OCR; sharpness and brightness measured on the original. Thresholds: sharpness 10, brightness 120, confidence 40 (tuned on dev; see ocr.py). | Each step fixed a failure measured on the dev set (photo false rejections 41/86 → 1/86). | Proposed |
+| 43 | Fast tier in the app | The rules pipeline (text layer, else OCR). A vision model can be switched on with `FAST_BACKEND=vlm:<model>`, and a background check with `THOROUGH_BACKEND=vlm:<model>`. | The rules pipeline runs in about a second and is the baseline every model must beat (Build Plan). | Proposed |
+| 44 | Demo agency names | "Northbrook Housing Office" (ON) and "Prairie Gate Housing Services" (AB), invented. | Guardrail 6. Not trademark-checked. | Proposed |
+| 45 | RVL-CDIP | Not downloaded overnight; easy negatives are generated locally for now. | The license call is Tabeen's (decision 24). | Proposed |
+| 46 | Warning wording | Drafts in `src/lintel/app/messages.py`, one per issue, from the spec's generic text. | Decision 11: Claude drafts, Tabeen edits. | Proposed |
+| 47 | A model for debugging | `qwen2.5vl:7b` pulled on the Mac (the Build Plan's named baseline for debugging). Nothing else downloaded. | The shortlist needs approval first. | Proposed |
+
 ### Note on the portal name (row 8)
 
 A quick web search on 2026-10-31 (not a trademark search) found:

@@ -236,3 +236,12 @@ def test_blank_pdf_has_no_text_layer(rng, tmp_path):
 def test_image_file_is_not_for_the_text_layer(tmp_path):
     with pytest.raises(NoTextLayerError):
         TextLayerVerifier().check([tmp_path / "photo.jpg"])
+
+
+def test_pages_uploaded_out_of_order_are_still_complete(rng, fake, tmp_path):
+    # Decision row 33: completeness doesn't depend on upload order.
+    document = pymupdf.open(noa(rng, fake, tmp_path, page_count=3))
+    document.select([2, 0, 1])  # pages 3, 1, 2
+    result = check(save(document, tmp_path, "shuffled.pdf"))
+    assert result.complete is True
+    assert result.issues == []

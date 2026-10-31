@@ -235,3 +235,16 @@ def test_summary_counts(manifest, tmp_path):
     # Year accuracy over NOAs with a known year: a, b right; d wrong -> 1 error out of 3.
     assert (summary.year_errors.errors, summary.year_errors.total) == (1, 3)
     assert (summary.confuser_year_errors.errors, summary.confuser_year_errors.total) == (1, 1)
+
+
+def test_compare_counts_agreement(manifest, tmp_path):
+    from lintel.evaluation.metrics import compare_runs
+
+    rows = run_evaluation(FakeVerifier(), manifest, tmp_path / "r.jsonl", log=lambda m: None)
+    flipped = [
+        dict(r, applicant_warned=not r["applicant_warned"]) if r["item_id"] == "a" else r
+        for r in rows
+    ]
+    report = compare_runs(rows, flipped, "fake", "flipped")
+    assert "Items checked by both: 4" in report
+    assert "| They disagree | 1 |" in report

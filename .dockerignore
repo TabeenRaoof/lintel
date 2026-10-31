@@ -1,0 +1,16 @@
+# Keep the build context small, and keep private and generated files out of the image.
+.git
+.venv
+.env
+data
+reference
+eval_results
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+*.pdf
+*.jpg
+*.jpeg
+*.png

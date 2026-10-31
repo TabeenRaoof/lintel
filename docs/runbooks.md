@@ -1,0 +1,136 @@
+# Runbooks
+
+Step-by-step commands for the things only Tabeen can run: the model benchmark, the DGX Spark sessions, the real held-out evaluation, and the demo. Every command runs from the repo root unless it says otherwise.
+
+## 0. Datasets
+
+| Folder | Seed | Use |
+| --- | --- | --- |
+| `data/dev` | 2026 | Development: thresholds and rules were tuned here. Don't report these numbers as results. |
+| `data/test` | 7331 | Held-out test set: the numbers in [results.md](results.md). Never tune on it. |
+| `data/smoke` | 2026, 5% scale | 35 items, for trying things quickly |
+
+Regenerate any of them (same seed gives the same set):
+
+```bash
+uv run python -m lintel.generator --out data/test --seed 7331
+```
+
+## 1. Mac: vision-model benchmark (T10)
+
+Ollama runs natively on the Mac (decision 2).
+
+```bash
+ollama serve                       # or open the Ollama app
+ollama pull qwen2.5vl:7b           # the Build Plan's baseline (already pulled overnight)
+ollama pull qwen3-vl:8b            # after approving the shortlist (docs/model-shortlist.md)
+ollama pull gemma4:12b
+```
+
+The 20-item benchmark per model. It runs on the dev set, so the choice of model doesn't peek at the test set:
+
+```bash
+for model in qwen2.5vl:7b qwen3-vl:8b gemma4:12b; do
+  uv run python -m lintel.evaluation run --manifest data/dev/manifest.jsonl \
+    --backend "vlm:$model" --limit 20 --out "eval_results/bench-${model//[:\/]/_}.jsonl" \
+    --report-out "eval_results/bench-${model//[:\/]/_}.md"
+done
+```
+
+Then, for the model you pick, the full test set:
+
+```bash
+uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
+  --backend vlm:qwen3-vl:8b --workers 2 --out eval_results/test-vlm-qwen3-vl-8b.jsonl \
+  --report-out eval_results/test-vlm-qwen3-vl-8b.md
+```
+
+A run that stops halfway resumes where it left off if you rerun the same command.
+
+## 2. DGX Spark: session 1 (T11)
+
+**Before the slot:** ask the organizers the questions in the Build Plan (sudo, preinstalled Ollama or Docker, whether models persist between slots, back-to-back slots, jobs outliving a slot, network access from a laptop).
+
+**Never put real NOAs on the Spark** (guardrail 3). Only `data/test` (synthetic) goes there.
+
+```bash
+# On your Mac: package the code and the synthetic test set
+tar czf lintel-spark.tgz --exclude=.venv --exclude=data/dev --exclude=data/smoke \
+  --exclude=reference --exclude=.env --exclude=frontend/node_modules .
+scp lintel-spark.tgz <user>@<spark-host>:~
+
+# On the Spark
+mkdir lintel && cd lintel && tar xzf ../lintel-spark.tgz
+curl -LsSf https://astral.sh/uv/install.sh | sh        # if uv isn't there
+ollama --version || curl -fsSL https://ollama.com/install.sh | sh   # needs sudo
+ollama serve &                                          # if not already running
+ollama pull qwen3-vl:32b
+ollama pull gemma4:31b
+journalctl -u ollama --no-pager | tail -50              # record the model/quant lines it logs
+```
+
+Session 1 checklist, about 60 minutes:
+
+1. **20-item benchmark per model** (about 5 minutes each):
+   ```bash
+   uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
+     --backend vlm:qwen3-vl:32b --limit 20 --out eval_results/spark-bench-qwen3-vl-32b.jsonl
+   ```
+2. **Parallel requests:** rerun with `--workers 4` into a new `--out` file and compare seconds per item. If faster, use it for the full run. (Ollama's `OLLAMA_NUM_PARALLEL` setting may need raising.)
+3. **Image resolution check** (Build Plan finding 14): if tax-year errors cluster on photos, raise `IMAGE_MAX_SIDE` in `src/lintel/verification/vlm.py` (default 1280) and rerun the 20 items.
+4. **Decide 32B vs the other** from the 20-item numbers (and drop the 72B unless both disappoint).
+
+Copy results back after every session: `scp <user>@<spark-host>:~/lintel/eval_results/* eval_results/`.
+
+## 3. Spark: full runs (T12)
+
+```bash
+nohup uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
+  --backend vlm:qwen3-vl:32b --workers 4 --out eval_results/test-vlm-qwen3-vl-32b.jsonl \
+  --report-out eval_results/test-vlm-qwen3-vl-32b.md > run.log 2>&1 &
+```
+
+If the slot ends mid-run, the same command resumes in the next slot. Each finished row is already on disk.
+
+## 4. Real held-out evaluation (T17): Tabeen only, without Claude
+
+Guardrail 1: real NOAs never enter this repo or any folder Claude Code can read, and Claude never sees them. Do this in a terminal, not through Claude.
+
+1. Put the photos and PDFs in a private folder **outside** the repo, e.g. `~/private/lintel-real/files/`.
+2. Write `~/private/lintel-real/manifest.jsonl` by hand, one line per upload, with `"dataset": "real"`. For example:
+   ```json
+   {"id": "r01", "files": ["files/r01-p1.jpg", "files/r01-p2.jpg"], "dataset": "real", "input_type": "photo", "true_class": "noa", "true_year": 2024, "true_complete": true, "true_readable": true, "accepted_years": [2024]}
+   ```
+3. Run with aggregate-only mode. Nothing per item is written anywhere, and only counts come out:
+   ```bash
+   uv run python -m lintel.evaluation run --manifest ~/private/lintel-real/manifest.jsonl \
+     --backend rules --aggregate-only --report-out ~/private/lintel-real/rules-counts.md
+   ```
+   The runner refuses to run real items without `--aggregate-only`, and refuses to mix real and synthetic items.
+4. Paste only the counts into the write-up.
+
+## 5. The demo
+
+**With Docker Compose** (Postgres, API, built front end):
+
+```bash
+cp .env.example .env      # then put real random values in it
+docker compose up --build
+# open http://localhost:8000
+```
+
+**Without Docker** (SQLite, two terminals):
+
+```bash
+SEED_CASEWORKER_PASSWORD='<10+ chars>' uv run python -m lintel.app.seed
+uv run uvicorn lintel.app.main:create_app --factory --reload --port 8000
+cd frontend && npm install && npm run dev      # http://localhost:5173, proxies /api to :8000
+```
+
+Demo users: `casey.ontario` and `jordan.ontario` (Northbrook Housing Office, ON), `riley.alberta` (Prairie Gate Housing Services, AB), with the password from `SEED_CASEWORKER_PASSWORD`.
+
+Demo documents: use synthetic files from `data/test/files/`:
+- a clean pass: a `positive-*.pdf`;
+- a phone-photo pass: `positive-*-p1.jpg` plus `-p2.jpg`;
+- warnings: a `wrong-year-*`, a `page1-only-*` and a `t4-*` file;
+- unreadable: a photo tagged `degraded:*` in the manifest.

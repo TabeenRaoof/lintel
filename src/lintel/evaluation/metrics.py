@@ -236,3 +236,50 @@ def build_report(rows: list[dict], title: str, backend_info: dict | None = None)
         lines.append(_summary_line(dataset, summarize(group), counts_only))
 
     return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Agreement between two checkers (Build Plan finding 9)
+# ---------------------------------------------------------------------------
+
+
+def compare_runs(rows_a: list[dict], rows_b: list[dict], name_a: str, name_b: str) -> str:
+    """
+    Is agreement between two checkers a useful confidence signal?
+
+    For the items both checked: how often they agree on the applicant's outcome (warned or not),
+    and how often that shared outcome is right, compared with the items where they disagree.
+    If agreeing items are almost always right, "the checks agree" is worth showing caseworkers.
+    """
+    by_id_b = {row["item_id"]: row for row in rows_b}
+    pairs = [(row, by_id_b[row["item_id"]]) for row in rows_a if row["item_id"] in by_id_b]
+
+    agree_right = agree_wrong = 0
+    disagree = 0
+    a_right_when_disagree = 0
+    for row_a, row_b in pairs:
+        expected_warning = not row_a["should_pass"]
+        if row_a["applicant_warned"] == row_b["applicant_warned"]:
+            if row_a["applicant_warned"] == expected_warning:
+                agree_right += 1
+            else:
+                agree_wrong += 1
+        else:
+            disagree += 1
+            if row_a["applicant_warned"] == expected_warning:
+                a_right_when_disagree += 1
+
+    agree = agree_right + agree_wrong
+    lines = [
+        f"# Agreement: {name_a} vs {name_b}",
+        "",
+        f"Items checked by both: {len(pairs)}",
+        "",
+        "| | Items | Outcome right |",
+        "| --- | --- | --- |",
+        f"| Both agree | {agree} | {Rate(agree_right, agree).format()} |",
+        f"| They disagree | {disagree} | {name_a} right in {a_right_when_disagree} of {disagree} |",
+        "",
+        '"Outcome right" means the applicant was warned exactly when they should have been.',
+    ]
+    return "\n".join(lines) + "\n"

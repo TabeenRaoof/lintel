@@ -11,6 +11,9 @@ Command line for the evaluation.
     # report on a finished results file
     uv run python -m lintel.evaluation report eval_results/text_layer.jsonl
 
+    # do two checkers agree, and is agreement a sign of being right?
+    uv run python -m lintel.evaluation compare eval_results/a.jsonl eval_results/b.jsonl
+
     # the real held-out set: counts only, nothing per item is written
     uv run python -m lintel.evaluation run --manifest ~/private/real/manifest.jsonl \
         --backend rules --aggregate-only --report-out ~/private/real/rules-counts.md
@@ -21,7 +24,7 @@ import sys
 from pathlib import Path
 
 from lintel.evaluation.backends import BACKEND_HELP, make_verifier
-from lintel.evaluation.metrics import build_report
+from lintel.evaluation.metrics import build_report, compare_runs
 from lintel.evaluation.runner import load_rows, run_evaluation, stderr_log
 
 
@@ -47,7 +50,22 @@ def main(argv: list[str] | None = None) -> int:
     report.add_argument("--out", type=Path, help="write the Markdown report here")
     report.add_argument("--title", help="report title (default: the file name)")
 
+    compare = commands.add_parser("compare", help="agreement between two results files")
+    compare.add_argument("results_a", type=Path)
+    compare.add_argument("results_b", type=Path)
+
     args = parser.parse_args(argv)
+
+    if args.command == "compare":
+        print(
+            compare_runs(
+                load_rows(args.results_a),
+                load_rows(args.results_b),
+                args.results_a.stem,
+                args.results_b.stem,
+            )
+        )
+        return 0
 
     if args.command == "run":
         verifier = make_verifier(args.backend)
