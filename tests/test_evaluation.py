@@ -248,3 +248,46 @@ def test_compare_counts_agreement(manifest, tmp_path):
     report = compare_runs(rows, flipped, "fake", "flipped")
     assert "Items checked by both: 4" in report
     assert "| They disagree | 1 |" in report
+
+
+def result_row(item_id, true_class, found, dataset="hard_negative", tags=()):
+    """A result row as the runner writes it, with only what the type section reads."""
+    return {
+        "item_id": item_id,
+        "dataset": dataset,
+        "input_type": "photo",
+        "should_pass": False,
+        "applicant_warned": True,
+        "true_class": true_class,
+        "true_year": None,
+        "tags": list(tags),
+        "result": {"document_class": found, "issues": [], "latency_ms": 100},
+    }
+
+
+def test_report_counts_type_errors_by_kind():
+    rows = [
+        result_row("agency-letter-0001", "other", "noa"),  # fooled: called an NOA
+        result_row("agency-letter-0002", "other", "other"),
+        result_row("t4-0003", "other_cra", "unreadable"),  # warned, but with the wrong message
+        result_row("positive-0004", "noa", "reassessment"),  # same family: right
+        result_row("positive-0005", "noa", "other", tags=["degraded:blur"]),  # left out
+    ]
+    report = build_report(rows, "test")
+
+    assert "| agency-letter | 1/2 = 50.0%" in report
+    assert "| noa ×1 |" in report
+    assert "| t4 | 1/1 = 100.0%" in report
+    assert "| unreadable ×1 |" in report
+    assert "| positive | 0/1 = 0.0%" in report  # the degraded one isn't counted
+
+
+def test_real_set_type_section_groups_by_class_not_item():
+    rows = [
+        result_row("r01", "other", "noa", dataset="real"),
+        result_row("r02", "other", "other", dataset="real"),
+    ]
+    report = build_report(rows, "real")
+
+    assert "| other | 1 of 2 |" in report
+    assert "r01" not in report and "r02" not in report

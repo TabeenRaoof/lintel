@@ -18,10 +18,10 @@ Honest reporting rules (Build Plan, "Honest reporting"):
 """
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from lintel.verification.contract import NOA_CLASSES
+from lintel.verification.contract import NOA_CLASSES, DocumentClass
 
 # ---------------------------------------------------------------------------
 # The 95% upper bound
@@ -183,6 +183,60 @@ def group_rows(rows: list[dict], key: str) -> dict[str, list[dict]]:
 
 
 # ---------------------------------------------------------------------------
+# Document type: did the checker say what the document is? (decision 51, rule 3)
+# ---------------------------------------------------------------------------
+
+NOT_AN_NOA = {DocumentClass.OTHER_CRA, DocumentClass.OTHER}
+
+
+def type_is_right(row: dict) -> bool:
+    """
+    Did the checker name the kind of document correctly, at the level the applicant sees?
+
+    An NOA or reassessment must be called one of the two; anything else must be called "not an
+    NOA" (other_cra or other). Calling a T4 "unreadable" still warns the applicant, but with the
+    wrong message, so it counts as wrong here.
+    """
+    found = row["result"].get("document_class")
+    if row["true_class"] in NOA_CLASSES:
+        return found in NOA_CLASSES
+    return found in NOT_AN_NOA
+
+
+def is_degraded(row: dict) -> bool:
+    """Deliberately blurred or darkened: the right answer there is "unreadable", not a type."""
+    return any(tag.startswith("degraded") for tag in row.get("tags", []))
+
+
+def item_kind(row: dict) -> str:
+    """The kind of synthetic item, from its id: "agency-letter-0412" -> "agency-letter"."""
+    return row["item_id"].rsplit("-", 1)[0]
+
+
+def type_section(rows: list[dict], counts_only: bool) -> list[str]:
+    """
+    Type errors on readable items, by kind of document (synthetic) or by true class (real).
+
+    The real set is grouped by class, never by item id, so no line describes a single document.
+    """
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        if not is_degraded(row):
+            groups[row["true_class"] if counts_only else item_kind(row)].append(row)
+
+    lines = [
+        "| Kind | Type wrong | Wrong answers given |",
+        "| --- | --- | --- |",
+    ]
+    for kind, group in sorted(groups.items()):
+        wrong = [row for row in group if not type_is_right(row)]
+        answers = Counter(str(row["result"].get("document_class")) for row in wrong)
+        given = ", ".join(f"{name} ×{count}" for name, count in answers.most_common()) or "–"
+        lines.append(f"| {kind} | {Rate(len(wrong), len(group)).format(counts_only)} | {given} |")
+    return lines
+
+
+# ---------------------------------------------------------------------------
 # The report
 # ---------------------------------------------------------------------------
 
@@ -234,6 +288,17 @@ def build_report(rows: list[dict], title: str, backend_info: dict | None = None)
     lines += ["", "## By dataset", "", header]
     for dataset, group in group_rows(rows, "dataset").items():
         lines.append(_summary_line(dataset, summarize(group), counts_only))
+
+    lines += [
+        "",
+        "## Document type",
+        "",
+        "Did the checker say what the document is? An NOA or reassessment must be called one; "
+        'anything else must be called not an NOA ("unreadable" counts as wrong). Deliberately '
+        "degraded items are left out.",
+        "",
+        *type_section(rows, counts_only),
+    ]
 
     return "\n".join(lines) + "\n"
 
