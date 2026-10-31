@@ -1,11 +1,11 @@
 # Task list — Lintel NOA verification (to Nov 12)
 
-Proposed 2026-10-31. **Awaiting Tabeen's approval before any code.**
+Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
 ## How to read this
 
 - **Review type.** Claude writes all code (decision 1). *Walkthrough* = core logic; Claude explains it line by line and Tabeen must be able to defend it in an interview. *Skim* = scaffolding; Tabeen checks it does what it says.
-- **Hours** are Tabeen's time: reviewing, running, discussing. The Build Plan's 18–25 h assumed Tabeen building alongside; with Claude writing, the estimate is about 13.5–20 h, against about 12–24 h available. It fits, but the buffer is thin, so the cut order still applies.
+- **Hours** are Tabeen's time: reviewing, running, discussing. The Build Plan's 18–25 h assumed Tabeen building alongside; with Claude writing, the estimate is about 14–21 h (including React), against about 12–24 h available. It fits, but the buffer is thin, so the cut order still applies.
 - **Must** = part of the Nov 12 deliverable. **If time** = only after every Must is done.
 
 ## Changes from the Build Plan
@@ -30,7 +30,7 @@ Proposed 2026-10-31. **Awaiting Tabeen's approval before any code.**
 | --- | --- | --- | --- | --- | --- |
 | T4 | **Text-layer rules backend.** PyMuPDF. Detects a text layer. Document type from titles and phrases (plus T451 as a secondary signal). Tax year from word positions on the "Tax year" row, cross-checked with the body sentence (finding 14). Completeness rule (finding 15). Each page tagged with its year (finding 17). | CRA sample returns NOA, 2024, complete, NOA pages [1, 2]. Tests cover the confusers: date issued, street numbers, the "Tax assessment" heading, a missing page 2, mixed years. | Walkthrough | 1–1.5 | Must |
 | T5 | **Synthetic generator: NOA and reassessment text PDFs.** Fake Canadian names and addresses; placeholder header with no official marks; the same SPECIMEN stamp in the same spot on every page of every class; no unstamped mode; 2–4 pages; year confusers (date issued years later, year-like street numbers, RRSP year). | Generates N documents plus a manifest. A test fails if any page lacks the stamp. Looks close to the CRA sample side by side. | Walkthrough on stamp and labels, Skim on layout | 1–1.5 | Must |
-| T6 | **Negatives.** Hard: synthetic T4, T1 page, GST/HST and CCB notices (same stamp), wrong-year NOAs, page-1-only NOAs. Easy: source is an open question. | Manifest counts reach roughly 100 hard and 200 easy. | Skim | 0.5–1 | Must |
+| T6 | **Negatives.** Hard: synthetic T4, T1 page, GST/HST and CCB notices (same stamp), wrong-year NOAs, page-1-only NOAs. Easy (decision 24): RVL-CDIP subset if practical, plus generated blank pages, letters and invoices, plus ~20 everyday photos from Tabeen. | Manifest counts reach roughly 100 hard and 200 easy. | Skim | 0.5–1 | Must |
 | T7 | **Scan and photo versions.** Each document rendered as a scanned (image-only) PDF and as a phone-style photo: rotation, skew, blur, shadow, crop, JPEG artifacts. | Every positive exists as text PDF, scanned PDF and photo, with the input type in the manifest. | Skim | 0.5 | Must |
 | T8 | **OCR rules backend.** Tesseract rotation fix, blur score (Laplacian variance), OCR with word positions reusing T4's same-row logic, OCR confidence for readability. | Full evaluation on the synthetic set, reported by input type. | Walkthrough | 1–1.5 | Must |
 
@@ -47,7 +47,7 @@ Proposed 2026-10-31. **Awaiting Tabeen's approval before any code.**
 
 | # | Task | Done when | Review | Hours | Priority |
 | --- | --- | --- | --- | --- | --- |
-| T13 | **App skeleton.** FastAPI and Jinja templates (front end open: HTMX or React), Docker Compose (app, Postgres; Ollama runs natively on the Mac), Alembic first migration, seed file with 2 agencies, their settings and caseworkers. | `docker compose up` serves a page; the migration applies cleanly. | Skim | 0.5–1 | Must |
+| T13 | **App skeleton.** FastAPI JSON API plus a React front end (decision 23), Docker Compose (API, front end, Postgres; Ollama runs natively on the Mac), Alembic first migration, seed file with 2 agencies, their settings and caseworkers. | `docker compose up` serves the React app talking to the API; the migration applies cleanly. | Skim | 1–2 | Must |
 | T14 | **Applicant upload flow.** Per-adult slots by required year, several files per slot, fast check, one warning per issue (decision 11), upload anyway or block per agency setting, replacements logged, application date never changes. | Demo path works for: good NOA, wrong year, missing page, blurry photo, a T4. | Skim on UI, Walkthrough on verdict-to-warning logic | 1–1.5 | Must |
 | T15 | **Background thorough check.** Job table and one worker; flag when fast and thorough checks disagree. | A job runs after upload and its result shows for the caseworker. | Walkthrough | 0.5 | Conditional on T12 results |
 | T16 | **Caseworker side.** Login with hashed passwords, queue oldest first, flagged documents with verdict, year, reasons and agreement, override with a required note, audit log. | Agency-isolation test passes; an override without a note is rejected; every verdict and override writes an audit row. | Walkthrough on isolation and audit, Skim on UI | 1–1.5 | Must |
@@ -67,9 +67,8 @@ Full per-adult checklist, agency settings screen, multi-document page notes, 72B
 
 | Question | Blocks | Needed by |
 | --- | --- | --- |
-| Easy-negative source | T6 | Nov 4 |
 | Better reassessment samples (placeholder data) | Not blocking; T5 starts with the current structure | — |
 | Vision-model shortlist | T10 | Nov 4 |
-| Front end: HTMX or React | T13 | Nov 6 |
+| React details: TypeScript or JavaScript, UI component kit, login sessions | T13 | Nov 6 |
 | Private applicant link; how student status is captured; Proof of Income; no-NOA path; does the application date hold indefinitely | T14, T16 | Nov 6 |
 | Alberta, Saskatchewan and BC completeness rules; public demo link and budget | Not blocking for Nov 12 | — |

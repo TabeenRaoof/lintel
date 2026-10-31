@@ -36,13 +36,25 @@ Tabeen shared CRA's public sample NOA (SAMPLE watermark, placeholder name, maske
 
 ### Findings from a Notice of Reassessment found online (2026-10-31)
 
-Tabeen found a 4-page reassessment online (tax year 2013) and shared screenshots. It appears to contain a real person's name and address, so **only its structure is recorded here**: no names, addresses or amounts, and the images are not stored in the project. Better samples with placeholder data are to come.
+Tabeen found a 4-page reassessment on a public website (tax year 2013) and shared screenshots. The name on it may be fictional, but as a precaution **only its structure is recorded here**: no names, addresses or amounts, and the images are not stored in the project. Better samples with placeholder data are to come.
 
 | # | Finding | Effect on the build | Status |
 | --- | --- | --- | --- |
 | 19 | **Reassessment wording.** Page 1 title "Notice of reassessment"; body "We reassessed your 2013 income tax and benefit return and recalculated your balance." Page 2 heading "Tax reassessment". The summary table has two amount columns, "$ Amount on last assessment" and "$ Final amount" (the NOA has one). Same "Notice details" box with "Tax year" and "Date issued". | Document-type rule tells NOA and reassessment apart by title and body phrase. Generator renders both layouts. Year extraction from finding 14 works unchanged. | Observed on one sample |
 | 20 | **Line numbers changed format.** This 2013 notice uses 3-digit line numbers (net income is line 236). CRA moved to 5-digit line numbers (23600) starting with the 2019 tax year. | Required years are always 2019 or later, so the completeness rule looks for line 23600 next to "Net income". An old 3-digit notice fails the year check anyway. Generator uses 5-digit lines only. | Likely (format change from memory; consistent with both samples) |
 | 21 | **Date issued can be years after the tax year** (here, 8 years). | Generator includes large tax-year / date-issued gaps as year confusers. | Observed |
+
+## 2026-10-31 (continued)
+
+| # | Topic | Decision | Why | Status |
+| --- | --- | --- | --- | --- |
+| 22 | Task list | [docs/tasks.md](tasks.md) approved "for now"; changes discussed as they come up. | | Decided |
+| 23 | Front end | **React**, with FastAPI serving a JSON API. Adds roughly 0.5–1 h of review to T13. Still open, needed by T13 (Nov 6): TypeScript or JavaScript, which UI component kit, and how login sessions work. | Tabeen's choice. | Decided (details open) |
+| 24 | Easy negatives | **Both** sources if possible: a ~200-image RVL-CDIP subset, plus locally generated negatives (blank pages, letters and invoices with made-up data) and ~20 photos Tabeen takes of everyday things with nothing personal in them. Fallback if RVL-CDIP is impractical (license or download size): local only. RVL-CDIP images stay in gitignored `data/` and never appear in slides, screenshots or the demo, since they come from real legal records. | Local negatives match the actual problem ("a blank page or a photo of something else"); RVL-CDIP adds real office documents. | Decided |
+| 25 | Backends report facts; one function judges | A backend only fills in what it observed (type, year, pages, sharpness). `decide_issues()` in `decide.py` is the only place that turns observations into issue codes, and `verify_document()` is the single entry point for the app and the evaluation. So backends don't receive the slot's accepted years, a small change from the Build Plan's contract. | Every backend is judged by identical rules; the evaluation measures exactly what the app decides; the warning logic sits in one function that can be read and defended. | Proposed (T2 review) |
+| 26 | Issue codes and who sees them | Applicant and caseworker: `not_noa`, `wrong_year`, `year_not_found`, `mixed_years`, `missing_pages`, `unreadable`. Caseworker only: `year_mismatch` (year box and body sentence disagree), `extra_pages` (multi-document PDF), `check_failed` (our checker crashed: our failure, so the applicant is not warned). | Each code names one problem someone can act on; the applicant is never warned about things they can't fix. | Proposed (T2 review) |
+| 27 | Cutoff day boundary | "Before the cutoff" excludes the cutoff day: with June 1, May 31 is the last day that accepts Y−3. | "Until June 1" is ambiguous; this picks one reading. | Proposed (T2 review) |
+| 28 | Check order | Stop early with one issue for: a failed check, an unreadable document, or a non-NOA (its year and pages are irrelevant). For an NOA, collect every problem, so the applicant can fix them all in one go. | Avoids confusing lists like "not an NOA, wrong year, missing pages" for a T4. | Proposed (T2 review) |
 
 ### Note on the portal name (row 8)
 
