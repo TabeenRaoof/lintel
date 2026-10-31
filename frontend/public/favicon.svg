@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A doorway: the lintel (beam) resting on two posts. -->
+  <rect width="32" height="32" rx="6" fill="#0f5c55"/>
+  <rect x="6" y="7" width="20" height="5" rx="1" fill="#ffffff"/>
+  <rect x="9" y="12" width="4" height="14" fill="#ffffff"/>
+  <rect x="19" y="12" width="4" height="14" fill="#ffffff"/>
+</svg>

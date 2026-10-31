@@ -147,11 +147,11 @@ def build_router(get_db, get_state) -> APIRouter:
             "id": application.id,
             "contact_name": application.contact_name,
             "application_date": application.application_date.isoformat(),
-            "created_at": application.created_at.isoformat(),
+            "created_at": models.iso_utc(application.created_at),
             "members": members,
             "audit": [
                 {
-                    "at": row.created_at.isoformat(),
+                    "at": models.iso_utc(row.created_at),
                     "actor": row.actor,
                     "action": row.action,
                     "target": f"{row.target_type} {row.target_id}",
@@ -241,7 +241,7 @@ def _document_view(document: models.Document) -> dict:
     return {
         "id": document.id,
         "status": document.status,
-        "uploaded_at": document.uploaded_at.isoformat(),
+        "uploaded_at": models.iso_utc(document.uploaded_at),
         "verdict": services.effective_verdict(document),
         "files": [
             {"id": f.id, "page_order": f.page_order, "content_type": f.content_type}
@@ -255,7 +255,7 @@ def _document_view(document: models.Document) -> dict:
                 "decision": o.decision,
                 "note": o.note,
                 "by": o.caseworker.display_name,
-                "at": o.created_at.isoformat(),
+                "at": models.iso_utc(o.created_at),
             }
             for o in document.overrides
         ],

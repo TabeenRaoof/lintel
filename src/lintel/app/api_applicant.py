@@ -148,7 +148,7 @@ def _applicant_document_view(document: models.Document | None, years: list[int])
     fast = services.latest_check(document, "fast")
     messages = services.applicant_messages(fast, years) if fast else []
     return {
-        "uploaded_at": document.uploaded_at.isoformat(),
+        "uploaded_at": models.iso_utc(document.uploaded_at),
         "files": len(document.files),
         "status": "warning" if messages else "ok",
         "messages": messages,

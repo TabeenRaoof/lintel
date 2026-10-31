@@ -1,0 +1,6 @@
+# Installed packages and the build output are never committed.
+node_modules
+dist
+*.local
+*.log
+.DS_Store

@@ -376,3 +376,12 @@ def test_worker_runs_the_thorough_check_and_agreement_is_shown(env, tmp_path):
             "class_agrees": True,
             "year_agrees": True,
         }
+
+
+def test_timestamps_carry_their_utc_offset(env):
+    client = new_client(env)
+    token = create_application(client, env["agencies"]["ON"])
+    slot = first_slot(client, token)
+    upload(client, token, slot["id"], pdf("noa 2019"))
+    uploaded_at = first_slot(client, token)["document"]["uploaded_at"]
+    assert uploaded_at.endswith("+00:00")
