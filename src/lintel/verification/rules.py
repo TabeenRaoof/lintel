@@ -42,6 +42,10 @@ class Word:
     y1: float
 
     @property
+    def center_x(self) -> float:
+        return (self.x0 + self.x1) / 2
+
+    @property
     def center_y(self) -> float:
         return (self.y0 + self.y1) / 2
 
@@ -59,6 +63,10 @@ class PageText:
     lines: list[str]  # the page's text lines, in reading order
     width: float
     height: float
+    # How much the text lines climb or fall per unit of width (0 = perfectly level). A PDF's
+    # text layer is level; a phone photo taken at a slight angle isn't, and the OCR backend
+    # measures this so "same row" still works on tilted photos.
+    slope: float = 0.0
 
     @property
     def text(self) -> str:
@@ -86,10 +94,18 @@ def as_year(word_text: str) -> int | None:
     return int(match.group(1)) if match else None
 
 
-def on_same_row(a: Word, b: Word) -> bool:
-    """True if two words sit on the same line of the page (their vertical centres are close)."""
+def on_same_row(a: Word, b: Word, slope: float = 0.0) -> bool:
+    """
+    True if two words sit on the same line of the page.
+
+    On a level page that means their vertical centres are close. On a tilted photo a line of
+    text climbs (or falls) by `slope` for every unit it moves right, so we first remove the
+    climb expected over the horizontal distance between the two words, then compare.
+    """
+    expected_climb = slope * (b.center_x - a.center_x)
+    vertical_gap = (b.center_y - a.center_y) - expected_climb
     tolerance = 0.6 * max(a.height, b.height, 1.0)
-    return abs(a.center_y - b.center_y) <= tolerance
+    return abs(vertical_gap) <= tolerance
 
 
 # ---------------------------------------------------------------------------
@@ -113,7 +129,7 @@ def find_tax_year_on_page(page: PageText) -> int | None:
         # The label's second word should be the very next word, or at least nearby on the row.
         label_end = None
         for second in page.words[i + 1 : i + 4]:
-            if second.text.lower().strip(":") == "year" and on_same_row(first, second):
+            if second.text.lower().strip(":") == "year" and on_same_row(first, second, page.slope):
                 label_end = second
                 break
         if label_end is None:
@@ -124,7 +140,7 @@ def find_tax_year_on_page(page: PageText) -> int | None:
             year = as_year(word.text)
             if year is None:
                 continue
-            if word.x0 >= label_end.x1 and on_same_row(label_end, word):
+            if word.x0 >= label_end.x1 and on_same_row(label_end, word, page.slope):
                 distance = word.x0 - label_end.x1
                 candidates.append((distance, year))
 
@@ -139,14 +155,18 @@ def find_page_marker(page: PageText) -> int | None:
     """
     The N in "Page N" at the top of the page, or None.
 
-    Only the top 15% of the page counts, so a sentence like "see page 2" in the body is ignored.
+    Only the top 20% of the page counts, so a sentence like "see page 2" in the body is ignored.
     """
-    top_limit = page.height * 0.15
+    top_limit = page.height * 0.20
     for i, word in enumerate(page.words[:-1]):
         if word.text.lower() != "page" or word.y1 > top_limit:
             continue
         number = page.words[i + 1]
-        if number.text.isdigit() and len(number.text) <= 2 and on_same_row(word, number):
+        if (
+            number.text.isdigit()
+            and len(number.text) <= 2
+            and on_same_row(word, number, page.slope)
+        ):
             return int(number.text)
     return None
 
@@ -181,15 +201,32 @@ def has_net_income_line(page: PageText) -> bool:
 
     for i, word in enumerate(page.words[:-1]):
         nxt = page.words[i + 1]
-        if word.text.lower() == "net" and nxt.text.lower() == "income" and on_same_row(word, nxt):
+        if (
+            word.text.lower() == "net"
+            and nxt.text.lower() == "income"
+            and on_same_row(word, nxt, page.slope)
+        ):
             # An amount (digits, maybe with commas) further right on the same row.
             for other in page.words:
                 if (
                     other.x0 > nxt.x1
-                    and on_same_row(nxt, other)
+                    and on_same_row(nxt, other, page.slope)
                     and re.fullmatch(r"[\d,]+(\.\d\d)?", other.text)
                 ):
                     return True
+    return False
+
+
+def has_label(page: PageText, first: str, second: str) -> bool:
+    """True if the two-word label (e.g. "Date issued") appears, its words on the same row."""
+    for i, word in enumerate(page.words[:-1]):
+        nxt = page.words[i + 1]
+        if (
+            word.text.lower() == first
+            and nxt.text.lower().strip(":") == second
+            and on_same_row(word, nxt, page.slope)
+        ):
+            return True
     return False
 
 
@@ -227,6 +264,7 @@ class PageFindings:
     support: set[str] = field(default_factory=set)  # signals that back them up
     says_reassessment: bool = False
     has_title: bool = False
+    has_date_issued: bool = False  # only page 1's Notice details box has a "Date issued" row
     has_net_income: bool = False
 
     @property
@@ -240,6 +278,7 @@ def read_page(page: PageText) -> PageFindings:
     findings.marker = find_page_marker(page)
     findings.tax_year = find_tax_year_on_page(page)
     findings.has_net_income = has_net_income_line(page)
+    findings.has_date_issued = has_label(page, "date", "issued")
 
     title = find_line_match(page, TITLES)
     if title is not None:
@@ -333,13 +372,13 @@ def analyze_pages(pages: list[PageText]) -> DocumentFindings:
     )
 
     # --- Which pages belong to the NOA? ---
-    # Evidence pages, pages with a "Tax year" row (the Notice details box), and pages whose
-    # "Page N" continues straight on from an NOA page (like the "More information" page, which
-    # prints no year).
+    # Pages with any NOA signal (title, heading, body sentence, "Tax year" row, line 23600...),
+    # and pages whose "Page N" continues straight on from an NOA page (like the "More information"
+    # page, which prints no year).
     noa_positions: list[int] = []
     previous_marker: int | None = None
     for reading in readings:
-        belongs = reading.is_noa_evidence or reading.tax_year is not None
+        belongs = bool(reading.specific) or bool(reading.support)
         continues_sequence = (
             previous_marker is not None
             and reading.marker is not None
@@ -347,7 +386,14 @@ def analyze_pages(pages: list[PageText]) -> DocumentFindings:
         )
         if belongs or continues_sequence:
             noa_positions.append(reading.position)
-            previous_marker = reading.marker
+            # OCR sometimes misses a "Page N". Then infer it: the title page is page 1, and a
+            # page after page N is page N+1. That keeps the sequence going for the next page.
+            if reading.marker is not None:
+                previous_marker = reading.marker
+            elif reading.has_title or reading.has_date_issued:
+                previous_marker = 1
+            elif previous_marker is not None:
+                previous_marker += 1
         # Pages that don't belong break the sequence.
         else:
             previous_marker = None
@@ -365,15 +411,17 @@ def analyze_pages(pages: list[PageText]) -> DocumentFindings:
     if tax_year is None and body_tax_year is not None:
         tax_year = body_tax_year
 
-    # --- Completeness (decision row 15) ---
-    # 1. page 1 is present (its title, or a "Page 1" marker),
+    # --- Completeness (decision rows 15 and 33) ---
+    # 1. page 1 is present (its title, its "Date issued" row, or a "Page 1" marker),
     # 2. line 23600 appears on some NOA page,
-    # 3. the "Page N" numbers we found have no gaps (missing markers are simply skipped).
-    has_first_page = any(r.has_title or r.marker == 1 for r in noa_readings)
+    # 3. no page is missing in between: the highest "Page N" we read is not more than the number
+    #    of NOA pages we received. Seeing "Page 3" with only two NOA pages means one is missing.
+    #    This works even when OCR misses some markers, and when photos arrive out of order.
+    has_first_page = any(r.has_title or r.has_date_issued or r.marker == 1 for r in noa_readings)
     has_net_income = any(r.has_net_income for r in noa_readings)
-    markers = sorted({r.marker for r in noa_readings if r.marker is not None})
-    no_gaps = markers == list(range(1, len(markers) + 1)) if markers else True
-    complete = has_first_page and has_net_income and no_gaps
+    markers = [r.marker for r in noa_readings if r.marker is not None]
+    nothing_missing_between = max(markers) <= len(noa_readings) if markers else True
+    complete = has_first_page and has_net_income and nothing_missing_between
 
     return DocumentFindings(
         document_class=document_class,
