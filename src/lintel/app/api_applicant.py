@@ -87,7 +87,9 @@ def build_router(get_db, get_state) -> APIRouter:
         }
 
     @router.post("/apply/{token}/slots/{slot_id}/upload")
-    async def upload(
+    # A plain `def`, not `async def`: the check (OCR, maybe a model call) blocks for a second or
+    # more, and FastAPI runs plain functions in a worker thread so other requests keep flowing.
+    def upload(
         token: str,
         slot_id: int,
         request: Request,
@@ -107,7 +109,7 @@ def build_router(get_db, get_state) -> APIRouter:
         for upload_file in files[: settings.max_files_per_upload + 1]:
             # Read at most one byte over the limit, so a huge file is rejected without
             # reading all of it into memory.
-            contents.append(await upload_file.read(max_bytes + 1))
+            contents.append(upload_file.file.read(max_bytes + 1))
 
         try:
             outcome = services.upload_document(

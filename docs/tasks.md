@@ -2,6 +2,25 @@
 
 Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
+## Status after the overnight build (2026-10-31)
+
+| Task | Status |
+| --- | --- |
+| T1–T3 | Done |
+| T4 text-layer rules, T5 generator | Done |
+| T6 negatives | Done with local negatives; RVL-CDIP and Tabeen's ~20 photos pending (decision 45) |
+| T7 scans and photos | Done (one form per document, decision 41) |
+| T8 OCR rules | Done; test-set results in [results.md](results.md) |
+| T9 model shortlist | Drafted ([model-shortlist.md](model-shortlist.md)), **awaiting approval** |
+| T10 vision backend | Done; `qwen2.5vl:7b` benchmarked; other candidates wait for T9 |
+| T11, T12 Spark | Runbook ready ([runbooks.md](runbooks.md)); needs Tabeen and a slot |
+| T13 app skeleton | Done (FastAPI, Postgres, Alembic, Compose, Dockerfile, React) |
+| T14 applicant flow | Done |
+| T15 background check | Built, off by default (conditional on T12) |
+| T16 caseworker flow | Done, including the full per-adult checklist (originally an after-Nov-12 item) |
+| T17 real held-out set | Needs Tabeen (runbook section 4) |
+| T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)) |
+
 ## How to read this
 
 - **Review type.** Claude writes all code (decision 1). *Walkthrough* = core logic; Claude explains it line by line and Tabeen must be able to defend it in an interview. *Skim* = scaffolding; Tabeen checks it does what it says.
