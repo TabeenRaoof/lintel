@@ -55,6 +55,7 @@ TESSERACT_CONFIG = "--psm 3"
 TESSERACT_CONFIG_ADAPTIVE = "--psm 3 -c thresholding_method=1"
 RETRY_BELOW_CONFIDENT_WORDS = 40  # retry with adaptive thresholding below this many words
 JUNK_CONFIDENCE = 30.0  # words Tesseract scores below this are dropped as noise
+DESKEW_ABOVE_SLOPE = 0.012  # about 0.7 degrees; tilt above this gets a levelled second read
 
 SHARPNESS_WIDTH = 1000  # resize to this width before measuring sharpness
 OCR_MAX_SIDE = 2200  # downscale bigger images before OCR (speed; text stays legible)
@@ -161,6 +162,20 @@ def sharpness(image: np.ndarray) -> float:
     return float(cv2.Laplacian(resized, cv2.CV_64F).var())
 
 
+def even_out_lighting(image: np.ndarray) -> np.ndarray:
+    """
+    Remove shadows and uneven light before OCR.
+
+    Estimate what the bare paper looks like everywhere (widen bright areas to erase the thin dark
+    text, then smooth), and divide the page by it. Paper becomes evenly white and text stays
+    dark, so one brightness cut-off works across the whole page. Only used for OCR: sharpness and
+    brightness are measured on the original, so a dark photo is still reported as too dark.
+    """
+    paper = cv2.dilate(image, np.ones((9, 9), np.uint8))
+    paper = cv2.medianBlur(paper, 31)
+    return cv2.divide(image, paper, scale=255)
+
+
 def paper_brightness(image: np.ndarray) -> float:
     """How bright the paper is: the 90th percentile of brightness (the page is the brightest
     thing in a photo). A photo taken in a dark room scores low."""
@@ -218,37 +233,66 @@ def _order_corners(points: np.ndarray) -> np.ndarray:
     )
 
 
+def _page_outline(small: np.ndarray) -> np.ndarray | None:
+    """
+    The four corners of the sheet of paper in a (small, blurred) photo, or None.
+
+    Two ways of finding it, tried in order:
+      1. Edges: the border between paper and table is a sharp line even where a shadow falls,
+         while a shadow's own edge is soft. Canny finds sharp edges; the largest closed shape
+         with four corners is the page.
+      2. Brightness: the paper is brighter than the table (Otsu picks the cut-off). This fails
+         when a shadow darkens part of the page, which is why edges go first.
+    A candidate is kept only if it covers a sensible share of the photo and has a page-like
+    shape (a Letter page is 1.29 times longer than wide).
+    """
+    image_area = small.shape[0] * small.shape[1]
+
+    edges = cv2.dilate(cv2.Canny(small, 50, 150), np.ones((3, 3), np.uint8))
+    _, bright = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    bright = cv2.morphologyEx(bright, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+
+    for mask, mode in ((edges, cv2.RETR_LIST), (bright, cv2.RETR_EXTERNAL)):
+        contours, _ = cv2.findContours(mask, mode, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
+            share = cv2.contourArea(contour) / image_area
+            if not 0.25 < share < 0.97:
+                continue
+            corners = cv2.approxPolyDP(contour, 0.02 * cv2.arcLength(contour, True), True)
+            if len(corners) != 4:
+                continue
+            ordered = _order_corners(corners)
+            width = max(
+                np.linalg.norm(ordered[1] - ordered[0]), np.linalg.norm(ordered[2] - ordered[3])
+            )
+            height = max(
+                np.linalg.norm(ordered[3] - ordered[0]), np.linalg.norm(ordered[2] - ordered[1])
+            )
+            ratio = max(width, height) / max(1.0, min(width, height))
+            if 1.1 <= ratio <= 1.6:
+                return ordered
+    return None
+
+
 def flatten_page(image: np.ndarray) -> np.ndarray:
     """
     Find the sheet of paper in a photo and flatten it, like a scanner app does.
 
-    The paper is the largest bright four-sided shape. Cutting it out removes the table around
-    it (which OCR would otherwise read as junk), and stretching its corners to a rectangle undoes
-    the perspective and most of the tilt. If no clear four-sided shape is found (a scan, where
-    the page already fills the image), the image is returned unchanged.
+    Cutting the page out removes the table around it (which OCR would otherwise read as junk),
+    and stretching its corners to a rectangle undoes the perspective and most of the tilt. If no
+    page outline is found (a scan, where the page already fills the image), the image is
+    returned unchanged.
     """
     height, width = image.shape[:2]
     scale = 800 / max(height, width)
     small = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     small = cv2.GaussianBlur(small, (5, 5), 0)
 
-    # Bright paper vs darker surroundings: Otsu picks the brightness cut-off automatically.
-    _, mask = cv2.threshold(small, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    if not contours:
+    outline = _page_outline(small)
+    if outline is None:
         return image
 
-    largest = max(contours, key=cv2.contourArea)
-    area_share = cv2.contourArea(largest) / (small.shape[0] * small.shape[1])
-    if not 0.25 < area_share < 0.97:  # too small to be the page, or the page fills the image
-        return image
-
-    corners = cv2.approxPolyDP(largest, 0.02 * cv2.arcLength(largest, True), True)
-    if len(corners) != 4:
-        return image
-
-    corners = _order_corners(corners) / scale  # back to full-size coordinates
+    corners = outline / scale  # back to full-size coordinates
     top_left, top_right, bottom_right, bottom_left = corners
     out_width = int(
         max(np.linalg.norm(top_right - top_left), np.linalg.norm(bottom_right - bottom_left))
@@ -256,20 +300,21 @@ def flatten_page(image: np.ndarray) -> np.ndarray:
     out_height = int(
         max(np.linalg.norm(bottom_left - top_left), np.linalg.norm(bottom_right - top_right))
     )
-
-    # A Letter page is 1.29 times longer than it is wide. A shape far from that is probably part
-    # of the page (a shadow can split the bright area in two), so don't trust it.
-    ratio = max(out_width, out_height) / max(1, min(out_width, out_height))
-    if not 1.1 <= ratio <= 1.6:
-        return image
     target = np.float32([[0, 0], [out_width, 0], [out_width, out_height], [0, out_height]])
-    matrix = cv2.getPerspectiveTransform(corners, target)
+    matrix = cv2.getPerspectiveTransform(np.float32(corners), target)
     return cv2.warpPerspective(image, matrix, (out_width, out_height))
 
 
 # ---------------------------------------------------------------------------
 # 6. OCR
 # ---------------------------------------------------------------------------
+
+
+def _rotate_by(image: np.ndarray, degrees: float) -> np.ndarray:
+    """Rotate counter-clockwise by `degrees`, filling the corners with white."""
+    height, width = image.shape[:2]
+    matrix = cv2.getRotationMatrix2D((width / 2, height / 2), degrees, 1.0)
+    return cv2.warpAffine(image, matrix, (width, height), borderValue=255)
 
 
 def quick_read_score(image: np.ndarray) -> int:
@@ -354,10 +399,21 @@ def read_page(page: PageImage) -> PageReading:
 
     blur_score = sharpness(image)
     brightness = paper_brightness(image)
+    image = even_out_lighting(image)  # for OCR only, after the readability measurements
 
     # Standard thresholding first. If the page reads poorly, it may be upside down or have a
     # shadow across it: try those too, and keep whichever read the most words confidently.
     best = ocr_page(page.position, image, TESSERACT_CONFIG)
+
+    # Still tilted (the page outline wasn't found, so it wasn't flattened)? Rotate the page
+    # level using the slope the text lines showed, read it again, keep the better reading.
+    tilt = best[0].slope
+    if abs(tilt) > DESKEW_ABOVE_SLOPE:
+        levelled = _rotate_by(image, np.degrees(np.arctan(tilt)))
+        second = ocr_page(page.position, levelled, TESSERACT_CONFIG)
+        if second[2] > best[2]:
+            image, best = levelled, second
+
     if best[2] < RETRY_BELOW_CONFIDENT_WORDS:
         upside_down = cv2.rotate(image, cv2.ROTATE_180)
         attempts = [
