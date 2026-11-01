@@ -2,7 +2,7 @@
 
 Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
-## Status (updated 2026-10-31 afternoon)
+## Status (updated 2026-10-31 evening)
 
 | Task | Status |
 | --- | --- |
@@ -12,7 +12,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T7 scans and photos | Done (one form per document, decision 41) |
 | T8 OCR rules | Done; test-set results in [results.md](results.md) |
 | T9 model shortlist | Approved Oct 31 ([model-shortlist.md](model-shortlist.md), decision 48) |
-| T10 vision backend | Done; small-tier comparison (`qwen2.5vl:7b`, `qwen3-vl:8b-instruct`, `gemma4:12b-it-q4_K_M`) running on the full test set |
+| T10 vision backend | Done; small-tier comparison done: `gemma4:12b-it-q4_K_M` picked (decision 54, [results.md](results.md)); one open question on the combine step (decision 55) |
 | T11, T12 Spark | Runbook ready ([runbooks.md](runbooks.md)); needs Tabeen and a slot |
 | T13 app skeleton | Done (FastAPI, Postgres, Alembic, Compose, Dockerfile, React) |
 | T14 applicant flow | Done |

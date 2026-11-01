@@ -45,7 +45,7 @@ The two vendors publish different measures, so the published scores can't rank t
 
 ## Recommendation
 
-1. **Mac comparison (600 test items each):** `qwen2.5vl:7b`, `qwen3-vl:8b-instruct`, `gemma4:12b-it-q4_K_M`, all on Ollama 0.40.13. Results in [results.md](results.md).
+1. **Mac comparison (600 test items each):** `qwen2.5vl:7b`, `qwen3-vl:8b-instruct`, `gemma4:12b-it-q4_K_M`, all on Ollama 0.40.13. **Result: `gemma4:12b-it-q4_K_M`** (decision 54), the only one that named the housing-office letters correctly, and the fastest. Details in [results.md](results.md).
 2. **Spark session 1:** `qwen3-vl:32b-instruct` and `gemma4:31b-it-q4_K_M`. Drop the 72B unless both disappoint; that applies cut-order item 1 early and saves 2–4 slots.
 3. Keep one Google model in each tier: if Qwen and Gemma tie on decision 51, Gemma is chosen (finding 16, decision 53).
 

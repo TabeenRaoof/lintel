@@ -1,6 +1,6 @@
 # Results
 
-Evaluation numbers for the NOA checks. Updated 2026-10-31 (overnight).
+Evaluation numbers for the NOA checks. Updated 2026-10-31 (evening): the small vision-model comparison.
 
 ## How to read these numbers
 
@@ -42,7 +42,7 @@ Against the Feature Spec targets, on synthetic data:
 - **The one false rejection** (positive-0347, a 4-page photo): OCR missed the whole summary table on page 2, so line 23600 wasn't found and the upload was called incomplete. The applicant would be asked for all pages; the caseworker can override.
 - **The five year errors** were all photos *deliberately* made unreadable (heavy blur or darkness). No year was read on them, none was misread, and all five got the "unreadable, please retake" warning. On every readable NOA and reassessment the year was right, including the 220 items with year confusers (date issued years later, RRSP limit year, year-like street numbers).
 - **Unreadable photos:** 25 of 26 deliberately degraded photos got the "unreadable" warning; the other one still got a warning (no misses).
-- **Wrong message, right outcome:** 48 of 50 non-document "photos" got "we couldn't read this clearly" instead of "this doesn't look like an NOA". Still a warning, so not a miss, but the wording is off. The synthetic non-document images are blurry coloured shapes, unlike real photos; Tabeen's ~20 everyday photos will test this properly. The vision model labels most of them correctly (below).
+- **Wrong message, right outcome:** 48 of 50 non-document "photos" got "we couldn't read this clearly" instead of "this doesn't look like an NOA". Still a warning, so not a miss, but the wording is off. The synthetic non-document images are blurry coloured shapes, unlike real photos; Tabeen's ~20 everyday photos will test this properly. The vision models label most of them correctly (below).
 - **Wrong label, fixed:** the housing-office letters were labelled "looks like a T1 income tax return", because they mention the "income tax and benefit return". The T1 label now requires "T1" itself. Found while inspecting test-set errors; it changes only the label in the message, not whether anyone is warned (verified by rerunning the test set).
 - **Blank pages:** all 30 got "doesn't look like an NOA".
 
@@ -50,34 +50,66 @@ Against the Feature Spec targets, on synthetic data:
 
 The same OCR pipeline applied to every upload, including text PDFs (rendered to images). Identical outcomes to the rules pipeline (1 false rejection, 0 misses, 5 year errors), so OCR alone would also work if a PDF's text layer couldn't be trusted; text PDFs just take 0.6 s instead of 7 ms.
 
-## Vision model: qwen2.5vl:7b on the Mac
+## Small vision models on the Mac: the comparison
 
-The Build Plan's baseline model (8.3B parameters, Q4_K_M, Ollama 0.33.0, page 1 resized to 1280 px). It reads page 1 for the type and the tax year; completeness and readability still come from the rules (decision 25). Same 600-item test set, one request at a time.
+Three models, each run separately on the same 600 test items (decision 48): `qwen2.5vl:7b` (the Build Plan's baseline), `qwen3-vl:8b-instruct` and `gemma4:12b-it-q4_K_M`. All at Q4_K_M with thinking off, on Ollama 0.40.13, with the same page-1 image (longest side 1280 px), the same prompt and JSON schema, and one request at a time on the 32 GB Mac. Each model reads page 1 for the type and the tax year; completeness and readability still come from the rules (decision 25). How the better model would be picked was agreed before the runs (decision 51).
 
-| Form | False rejections | Misses | Year errors | Latency p50 / p95 |
+| Checker | False rejections | Misses | Year errors | Latency p50 / p95 |
 | --- | --- | --- | --- | --- |
-| Text PDF | 0/102 (≤ 2.9%) | 0/74 (≤ 4.0%) | 0/121 (≤ 2.4%) | 6.4 s / 6.9 s |
-| Scanned PDF | 0/103 (≤ 2.9%) | 0/81 (≤ 3.6%) | 0/119 (≤ 2.5%) | 7.4 s / 8.1 s |
-| Phone photo | 1/78 (≤ 5.9%) | 0/162 (≤ 1.8%) | 8/115 (≤ 12.2%) | 7.2 s / 8.0 s |
-| **All** | **1/283 (≤ 1.7%)** | **0/317 (≤ 0.9%)** | **8/355 (≤ 4.0%)** | **7.1 s / 8.0 s** |
+| Rules pipeline (above) | 1/283 (≤ 1.7%) | 0/317 (≤ 0.9%) | 5/355 (≤ 2.9%) | 0.6 s / 1.7 s |
+| qwen2.5vl:7b | 1/283 (≤ 1.7%) | 0/317 (≤ 0.9%) | 8/355 (≤ 4.0%) | 6.8 s / 7.7 s |
+| qwen3-vl:8b-instruct | 1/283 (≤ 1.7%) | 2/317 (≤ 2.0%) | 7/355 (≤ 3.7%) | 6.6 s / 7.8 s |
+| **gemma4:12b-it-q4_K_M** | 2/283 (≤ 2.2%) | 0/317 (≤ 0.9%) | 9/355 (≤ 4.4%) | **4.0 s / 6.4 s** |
 
-Compared with the rules pipeline:
+Text PDFs and scans: no errors for any model, except Qwen3-VL's two misses (scanned letters, below). Every false rejection and year error is on a photo. p95 latency by form (text PDF / scan / photo): 7B 6.8 / 7.9 / 7.7 s, Qwen3-VL 6.6 / 8.0 / 7.6 s, Gemma 5.6 / 6.8 / 6.6 s.
 
-- **Same outcome on every item.** Both checkers warned exactly the same 600 applicants; the one false rejection is the same item (the completeness check comes from the rules in both).
-- **Same year accuracy on readable documents** (350/350). The 8 year errors are all deliberately unreadable photos, where the model sometimes still guessed a year.
-- **4–5 times slower:** p95 8.0 s against 1.7 s. Inside the 5–10 s target, but with no accuracy gained.
-- **Better at "a photo of something else":** 38 of 50 non-document images were called "not an NOA" (the rules said "unreadable" for 48 of them). A better message, the same outcome.
-- **Fooled by the agency letter:** all 10 housing-office letters asking the applicant for their NOA were classified as NOAs, **each with the model's self-reported confidence at 1.0**. The rules recognised them as not NOAs. The applicants were still warned ("tax year not found"), so no miss, but with the wrong message. This is Build Plan finding 9 in action: a model's own confidence isn't calibrated and must not drive decisions.
+**Did the checker name the document correctly?** This decides the applicant's message ("this looks like a T4", "we couldn't read this"), not whether they are warned. Readable items only; "unreadable" for a readable document counts as wrong.
 
-**By the Build Plan's rule** ("a model is used in the product only where it beats the rules on false rejections"), the 7B model doesn't earn a place in the fast check on synthetic data. The real photos may change that: photos are where the rules are weakest. For the thorough tier, the large model must at least fix the agency-letter mistake (a hard negative) to justify itself.
+| Kind | Rules | qwen2.5vl:7b | qwen3-vl:8b | gemma4:12b |
+| --- | --- | --- | --- | --- |
+| Housing-office letter asking for an NOA | 0/10 wrong | 10/10 (called an NOA) | 10/10 (called an NOA) | 0/10 |
+| Blank page | 0/29 | 10/29 ("unreadable") | 24/29 ("unreadable") | 0/29 |
+| Letter | 0/59 | 4/59 ("unreadable") | 0/59 | 0/59 |
+| Non-document photo | 48/50 ("unreadable") | 5/50 ("unreadable") | 8/50 ("unreadable") | 3/50 ("unreadable") |
+| Page 1 only | 0/15 | 0/15 | 0/15 | 1/15 ("another CRA document") |
+| Every other kind (411 items: NOAs, wrong years, T4, T1, GST/HST, CCB, invoices, missing page) | 0 | 0 | 0 | 0 |
 
-20-item benchmark on the dev set, run first as a sanity check (Build Plan: "20-image benchmark"):
+### Which small model (decision 51)
+
+1. **False rejections:** Qwen3-VL 1, Gemma 2. A difference of one: a tie.
+2. **Misses:** Qwen3-VL 2, Gemma 0. A difference of two: a tie, by the rule as agreed.
+3. **Housing-office letters:** Qwen3-VL called all 10 an NOA; Gemma named all 10 correctly. **Gemma wins.**
+
+**The small model is `gemma4:12b-it-q4_K_M`** (decision 54). It is also the fastest of the three. Rules 4 and 5 weren't needed, and neither was the tie-break by origin (decision 53), which would also have picked Gemma.
+
+### Each error, item by item
+
+- **The shared false rejection** (positive-0347): the same item for every checker, because completeness comes from the rules (OCR missed page 2's summary table; see the rules section).
+- **Gemma's second false rejection** (positive-0351, a reassessment photographed sideways, with a "date issued" years after the tax year): Gemma read the tax year as 2021. It is 2023, and OCR read 2023 on both pages, but the model's year is the one used, so the applicant was told the year is wrong. The rules and both Qwen models got it right. This is Gemma's only year error on a readable document (349/350; the others 350/350).
+- **Qwen3-VL's two misses** (agency-letter-0167 and -0313, scanned): the model called each letter a 2025 NOA (the year the letter asks for). The completeness check found no NOA page in a one-page letter and returned "can't tell" rather than "incomplete", so nothing stopped it. The 7B also called these letters NOAs but found no year, so its applicants were warned. A possible fix is logged for Tabeen (decision 55). It would not change the pick: Qwen3-VL's misses would drop to 0 (still a tie on rule 2), and rule 3 is unchanged.
+- **The other year errors** are all on deliberately unreadable photos, where a model sometimes still guesses a year. Those applicants were warned anyway ("unreadable").
+
+### Against the rules pipeline
+
+- **No small model beats the rules on false rejections**, the Build Plan's condition for putting a model in the product. On synthetic data, the fast check stays the rules pipeline (decision 43). Gemma and the rules agree on 599 of 600 outcomes; the one difference is positive-0351, where the rules were right.
+- **Where Gemma is better is the message:** 47 of 50 non-document photos called "not an NOA", where the rules say "we couldn't read this" for 48. Tabeen's everyday photos and the real held-out set will show whether that holds for real photos.
+- **For the two-tier design** (Build Plan finding 17: the thorough tier survives only if the large model beats the small one on hard negatives): on the synthetic hard negatives Gemma has no misses and names 97 of the 98 readable ones correctly, so a large model has almost nothing left to beat there. The Spark comparison will need the real photos, or harder negatives, to show a difference.
+- **The 7B and Qwen3-VL were fooled by the housing-office letter with near-certain self-reported confidence** (the 7B 1.0 on all ten; Qwen3-VL 0.98 on nine, 1.0 on one). Build Plan finding 9 in action: a model's own confidence isn't calibrated and never drives a decision here.
+
+### Fairness checks
+
+- **Ollama version.** The first 7B run used Ollama 0.33.0, which gave Gemma 4 a fixed ~268 image tokens per page; all three models were rerun on 0.40.13, where Gemma gets 569 for the same page (decision 52). The 7B's outcomes and years were identical on both versions, item for item; 8 type labels changed. The 0.33.0 results are in `eval_results/ollama-0.33/`.
+- **Latency.** Steady through each run (medians of each block of 50 items: 7B 6.2–7.4 s, Qwen3-VL 6.0–6.9 s, Gemma 3.7–4.8 s), so the laptop's heat didn't slow the later runs. Each run's first item includes loading the model (10.6–12.9 s). Apart from those, the slowest check was 10.2 s (Gemma), 9.2 s (Qwen3-VL), under 9 s (7B).
+
+20-item benchmark on the dev set, run first on Ollama 0.40.13 as a sanity check (Build Plan: "20-image benchmark"):
 
 | | False rejections | Misses | Year errors | Latency p50 / p95 |
 | --- | --- | --- | --- | --- |
-| qwen2.5vl:7b (Q4_K_M, Ollama 0.33.0) | 0/13 | 0/7 | 0/14 | 6.7 s / 7.4 s |
+| qwen2.5vl:7b | 0/13 | 0/7 | 0/14 | 6.3 s / 7.2 s |
+| qwen3-vl:8b-instruct | 0/13 | 0/7 | 0/14 | 5.7 s / 6.5 s |
+| gemma4:12b-it-q4_K_M | 0/13 | 0/7 | 0/14 | 3.7 s / 6.4 s |
 
-Twenty items can't support any rate (an upper bound of about 20%), only a sanity check: the model, the prompt and the JSON schema work end to end, and the latency fits the 5–10 s target. It labelled the non-document photo "not an NOA", which the rules don't.
+Twenty items can't support any rate (an upper bound of about 20%). They only show that each model, the prompt and the JSON schema work end to end.
 
 ## How the OCR got here (development set)
 
@@ -105,6 +137,11 @@ Text PDFs and scans had no errors from the start.
 uv run python -m lintel.generator --out data/test --seed 7331
 uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl --backend rules \
   --workers 4 --out eval_results/test-rules.jsonl --report-out eval_results/test-rules.md
+
+# each vision model, one request at a time (Ollama 0.34.1 or later; runbook section 1)
+uv run python -m lintel.evaluation run --manifest data/test/manifest.jsonl \
+  --backend vlm:gemma4:12b-it-q4_K_M --out eval_results/test-vlm-gemma4_12b-it-q4_K_M.jsonl \
+  --report-out eval_results/test-vlm-gemma4_12b-it-q4_K_M.md
 ```
 
 Full reports, with every breakdown, are in `eval_results/` (local, gitignored).

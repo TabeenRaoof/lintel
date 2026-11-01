@@ -17,7 +17,7 @@ Audience: hackathon judges and attendees, technical but not housing experts. Abo
 
 ## 3. Live demo (3 min)
 
-Use synthetic files from `data/test/files/` (runbook section 5).
+Use the demo pack: eight named synthetic files, each checked in advance (`python -m lintel.generator.demo`, runbook section 5).
 
 1. Applicant starts an application (two adults, one full-time student: the student gets no NOA slots). The application date is set by the server and kept even if documents change later.
 2. Upload a clean text-PDF NOA: "Looks good, tax year 2024".
@@ -38,7 +38,10 @@ On a held-out synthetic test set (600 uploads; thresholds tuned on a separate de
 | 95th-percentile latency | 1.7 s (text PDFs 10 ms) | 5–10 s |
 
 - Talk about the upper bound: 0 errors in 150 items still means "up to 2%". That's why the targets need hundreds of test items, and why the 10–20 real photos are reported as counts, not percentages.
-- Vision model on the Mac (qwen2.5vl:7b): the same outcome as the rules on all 600 items, 4–5 times slower (8.0 s p95), and it called every housing-office letter asking for an NOA an NOA, with its own confidence at 1.0. A strong slide: "the model was certain, and wrong; that's why model confidence never drives a decision here." Large model from the Spark: *(fill in)*. The two-tier design survives only if the large model beats the small one on hard negatives.
+- Three small vision models on the Mac, each run on all 600 items, the winner picked by a rule agreed before the runs: **Gemma 4 12B**. Tied with Qwen3-VL on errors, the only one not fooled by the housing-office letter, and the fastest (6.4 s p95).
+- The two Qwen models called every housing-office letter asking for an NOA an NOA, with their own confidence at 0.98–1.0. A strong slide: "the model was certain, and wrong; that's why model confidence never drives a decision here."
+- No model beat the rules on false rejections, so the fast check stays the rules (0.6 s, 1.7 s p95). Gemma's gain is the message: it names a photo of something else as "not an NOA".
+- Large model from the Spark: *(fill in)*. The two-tier design survives only if the large model beats the small one on hard negatives, and Gemma 12B leaves little to beat on the synthetic ones (97 of 98 named correctly, no misses).
 - Real held-out set: *(fill in counts from runbook section 4)*.
 
 ## 5. Honest limits and what's next (1 min)

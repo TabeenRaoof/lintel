@@ -67,3 +67,19 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Front-end tests (Vitest, 20), a GitHub Actions workflow, a system diagram in the README, a `photos-manifest` command for the everyday photos.
 
 **Decided:** shortlist approved; how the better model is picked, agreed before running (51); Ollama upgrade (52); on a tie, Gemma is chosen over Qwen (53).
+
+## 2026-10-31 evening: comparison results
+
+**Done**
+- The three small models ran on all 600 test items, one at a time, on Ollama 0.40.13 (15:53–18:50). Latency stayed steady throughout.
+- Decision 51 applied: `gemma4:12b-it-q4_K_M` is the small model (54). Ties on false rejections and misses; rule 3 decided it (housing-office letters 10/10 against 0/10 for both Qwen models). Also the fastest: 6.4 s p95.
+- No small model beats the rules on false rejections, so the app's fast check stays the rules pipeline (43).
+- Write-up in [results.md](results.md); presentation outline, shortlist and tasks updated. The 7B's report regenerated with the "Document type" section.
+- Full test suites pass (112 Python, 20 front-end). Ollama server stopped.
+- Runbook section 4: commands to run the vision models on the real set (aggregate-only, Mac only).
+
+**Decided:** on a tie, Gemma over Qwen (53); the small model (54).
+
+**Open**
+- A vision model alone can make an upload pass when plain code finds no NOA page (55): the cause of Qwen3-VL's two misses. Fix proposed, not built.
+- Tabeen offered 30–40 masked photos of his printed NOAs. Not taken: guardrail 1 covers masked NOAs too. Proposed instead: a "print pack" of synthetic NOAs that Tabeen prints and photographs (real camera, paper and light, no personal data), plus layout differences described in words. Waiting for his answer.
