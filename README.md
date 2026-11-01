@@ -76,6 +76,13 @@ For the live demo, generate eight named files that match a new application on th
 uv run python -m lintel.generator.demo --out data/demo --application-date 2026-11-12
 ```
 
+To test the checks on a real phone camera without any real NOA, print synthetic documents and photograph them (runbook section 7):
+
+```bash
+uv run python -m lintel.generator.print_pack build      # then print, photograph, sort into folders
+uv run python -m lintel.generator.print_pack manifest   # manifest from the photo folders
+```
+
 On the Mac, run Ollama natively (not in Docker), so it can use the GPU: `ollama serve`.
 
 ## Layout
@@ -93,7 +100,7 @@ src/lintel/
     vlm.py          a self-hosted vision model reads page 1 (via Ollama)
   evaluation/     manifests, the resumable runner, metrics with 95% upper bounds, CLI
   generator/      synthetic NOAs, reassessments, negatives, scans and photos (all stamped),
-                  and the demo pack
+                  the demo pack and the print pack
   app/            FastAPI portal: applicant and caseworker APIs, models, audit, worker
 frontend/         React (TypeScript, Vite) front end
 migrations/       Alembic database migrations

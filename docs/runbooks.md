@@ -178,3 +178,32 @@ About 20 photos of ordinary things that aren't documents: a desk, a meal, a stre
    Repeat with `--backend vlm:<model>` for the vision models.
 
 Every photo should get a warning. The "Document type" section of the report shows whether the warning says "not an NOA" (right) or "couldn't read this" (the synthetic non-document images get the second; real photos are the real test).
+
+## 7. Print pack: a real camera, no real NOA
+
+Photos of printed synthetic documents test the checks on a real phone camera, real paper and real light, with no real NOA anywhere (guardrail 1, decision 56). 16 documents, 36 pages: 11 NOAs and reassessments, a wrong-year NOA, page 1 only, a T4, a housing-office letter and a GST/HST "Notice of assessment".
+
+1. Build it (already built in `data/print/`; rebuilding with the same date gives the same pack):
+   ```bash
+   uv run python -m lintel.generator.print_pack build
+   ```
+   `data/print/README.md` lists the documents and confirms each one gets its expected result as a clean PDF, so any error on the photos comes from the camera.
+2. Print `data/print/print-pack.pdf` on Letter paper, single-sided, at actual size (100%, not "fit to page"). Black and white is fine. Each page shows its document (P01–P16) in the bottom-right corner.
+3. Before taking photos: turn off location for the camera (Settings → Privacy & Security → Location Services → Camera → Never), set Settings → Camera → Formats → Most Compatible (JPEG), and keep anything personal out of the frame (faces, mail, screens, other papers). Claude may open these photos to see why a check failed.
+4. Photograph each document the way an applicant would: one photo per page, in page order, each one a person could read. Vary it across documents: kitchen table, desk, held in the hand, daylight, lamp light, at an angle, with shadows.
+   - The same pages again under other conditions: another folder such as `P07-dark` or `P07-angle`. No reprint needed.
+   - A photo taken badly on purpose (too blurry or dark to read): a folder whose name contains `unreadable`, such as `P07-unreadable`. The checker should then warn.
+5. Move the photos to the Mac as JPEG without location (in Photos: File → Export, Kind JPEG, location information unticked) and put each document's photos in its folder, `data/print/photos/P01/` to `P16/` (already created). Photos are sorted by file name, which is the order they were taken.
+6. Write the manifest:
+   ```bash
+   uv run python -m lintel.generator.print_pack manifest
+   ```
+   Nothing is written until everything is right: it refuses HEIC files, photos with location data, a folder that isn't named after a document, and a photo count that doesn't match the printed pages. Documents without photos yet are listed and left out.
+7. Run the checks, or tell Claude the photos are in:
+   ```bash
+   uv run python -m lintel.evaluation run --manifest data/print/manifest.jsonl --backend rules \
+     --out eval_results/print-rules.jsonl --report-out eval_results/print-rules.md
+   uv run python -m lintel.evaluation run --manifest data/print/manifest.jsonl \
+     --backend vlm:gemma4:12b-it-q4_K_M --out eval_results/print-gemma.jsonl \
+     --report-out eval_results/print-gemma.md
+   ```

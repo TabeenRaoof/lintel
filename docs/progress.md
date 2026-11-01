@@ -82,4 +82,5 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 
 **Open**
 - A vision model alone can make an upload pass when plain code finds no NOA page (55): the cause of Qwen3-VL's two misses. Fix proposed, not built.
-- Tabeen offered 30–40 masked photos of his printed NOAs. Not taken: guardrail 1 covers masked NOAs too. Proposed instead: a "print pack" of synthetic NOAs that Tabeen prints and photographs (real camera, paper and light, no personal data), plus layout differences described in words. Waiting for his answer.
+- Print pack built (56): 16 synthetic documents, 36 pages, in `data/print/`, for Tabeen to print and photograph (runbook section 7). Every clean PDF gets its expected result. Waiting for the photos.
+- Layout differences between real and synthetic NOAs: Tabeen to describe in words, if he sees any.

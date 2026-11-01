@@ -125,7 +125,7 @@ Text PDFs and scans had no errors from the start.
 
 ## Known limitations
 
-1. **Synthetic only.** The real held-out set (10–20 of Tabeen's photos, counts only) is the honest check. Real phone photos have glare, curled paper, fingers and busy backgrounds that the generator doesn't make.
+1. **Synthetic only.** The real held-out set (10–20 of Tabeen's photos, counts only) is the honest check. Real phone photos have glare, curled paper, fingers and busy backgrounds that the generator doesn't make. The print pack (runbook section 7) adds a real camera on synthetic documents.
 2. **Same author for generator and rules.** The rules were designed from CRA's public sample and one reassessment; the generator copies the same layout. A real NOA layout change would hit both.
 3. **One reassessment sample.** Reassessment layout and wording come from a single public example.
 4. **Non-document photos** are artificial (see above).
