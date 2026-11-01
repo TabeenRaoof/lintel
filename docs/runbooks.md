@@ -113,7 +113,16 @@ Guardrail 1: real NOAs never enter this repo or any folder Claude Code can read,
      --backend rules --aggregate-only --report-out ~/private/lintel-real/rules-counts.md
    ```
    The runner refuses to run real items without `--aggregate-only`, and refuses to mix real and synthetic items.
-4. Paste only the counts into the write-up.
+
+   The vision models, on the Mac only (Ollama runs locally, so the files never leave it; never the Spark):
+   ```bash
+   for backend in vlm:qwen2.5vl:7b vlm:qwen3-vl:8b-instruct vlm:gemma4:12b-it-q4_K_M; do
+     n=${backend//[:\/]/_}
+     uv run python -m lintel.evaluation run --manifest ~/private/lintel-real/manifest.jsonl \
+       --backend "$backend" --aggregate-only --report-out ~/private/lintel-real/counts-$n.md
+   done
+   ```
+4. Paste only the counts into the write-up. If the real counts point to a different model than the synthetic comparison did, say so (counts only) and we decide together.
 
 ## 5. The demo
 
