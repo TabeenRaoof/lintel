@@ -66,6 +66,4 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Demo pack: `python -m lintel.generator.demo` writes eight named, stamped files matching the demo date, each checked in advance.
 - Front-end tests (Vitest, 20), a GitHub Actions workflow, a system diagram in the README, a `photos-manifest` command for the everyday photos.
 
-**Decided:** shortlist approved; how the better model is picked, agreed before running (51); Ollama upgrade (52).
-
-**Open:** tie-break by model origin if Qwen and Gemma tie (53).
+**Decided:** shortlist approved; how the better model is picked, agreed before running (51); Ollama upgrade (52); on a tie, Gemma is chosen over Qwen (53).

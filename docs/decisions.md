@@ -91,7 +91,7 @@ Made while Tabeen slept (decision 32), each needed to keep building. Tabeen appr
 | 50 | Thinking mode | Off for every model (`think: false` in each request). | Fair comparison and a fast check; a model that reasons first could run out of output tokens before writing the JSON. | Decided |
 | 51 | How the better model is picked | Agreed before running, in this order: (1) fewer false rejections, (2) fewer misses, (3) the housing-office letters (hard negatives) labelled correctly, (4) fewer tax-year errors on readable documents, (5) p95 latency, where over 10 s rules a model out of the fast check. A difference of one or two errors on ~300 items counts as a tie. | So the results pick the model, not us after seeing them. | Decided |
 | 52 | Ollama version | Upgraded with Homebrew from 0.33.0 to 0.40.13; all three small models rerun on it. Every model gets the same page-1 image (longest side 1280 px). The 0.33.0 results are kept in `eval_results/ollama-0.33/`. | Ollama 0.33.0 gave Gemma 4 a fixed ~268 image tokens per page (its lowest useful budget); 0.34.1+ picks the budget from the image size (measured: 569 tokens for our page, against 1,242 for Qwen3-VL and 1,612 for Qwen2.5-VL). Tabeen chose to upgrade and rerun all three. | Decided |
-| 53 | Tie-break by model origin | If Qwen and Gemma tie on rule 51, whether to prefer the non-Chinese model (procurement, Build Plan finding 16). | Business question. | Open |
+| 53 | Tie-break by model origin | If Qwen and Gemma tie on rule 51, the non-Chinese model (Gemma, from Google) is chosen. Applies in both tiers. | Procurement (Build Plan finding 16): a housing agency is more likely to accept a non-Chinese model. Tabeen's call. | Decided |
 
 ### Note on the portal name (row 8)
 
