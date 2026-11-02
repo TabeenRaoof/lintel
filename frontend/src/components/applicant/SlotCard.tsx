@@ -4,23 +4,9 @@ import { applicantYearsText, formatDateTime, plural } from '../../format'
 import type { ApplicantSlot, UploadResult } from '../../types'
 import { Alert } from '../Alert'
 import { Spinner } from '../Spinner'
+import { ACCEPT, TYPES_TEXT, addFiles, sizeText } from './fileRules'
 
-// The same limits the backend enforces (src/lintel/app/storage.py and config.py). Checking here
-// too gives a quicker, clearer message; the server still has the final say.
 const MAX_FILES = 10
-const MAX_BYTES = 15 * 1024 * 1024
-const ALLOWED_TYPES = ['application/pdf', 'image/jpeg', 'image/png']
-const ALLOWED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png']
-const ACCEPT = [...ALLOWED_EXTENSIONS, ...ALLOWED_TYPES].join(',')
-
-function isAllowed(file: File): boolean {
-  const name = file.name.toLowerCase()
-  return ALLOWED_TYPES.includes(file.type) || ALLOWED_EXTENSIONS.some((ext) => name.endsWith(ext))
-}
-
-function sizeText(bytes: number): string {
-  return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
 
 interface SlotCardProps {
   token: string
@@ -56,30 +42,9 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
 
     setResult(null)
     setUploadError('')
-    const rejected = chosen.filter((file) => !isAllowed(file))
-    const tooBig = chosen.filter((file) => isAllowed(file) && file.size > MAX_BYTES)
-    const good = chosen.filter((file) => isAllowed(file) && file.size <= MAX_BYTES)
-
-    const problems: string[] = []
-    if (rejected.length) {
-      problems.push(`${rejected.map((f) => f.name).join(', ')}: only PDF, JPG and PNG files can be uploaded.`)
-    }
-    if (tooBig.length) {
-      problems.push(`${tooBig.map((f) => f.name).join(', ')}: each file must be under 15 MB.`)
-    }
-
-    setSelected((current) => {
-      // Skip files already in the list (same name, size and date).
-      const same = (a: File, b: File) =>
-        a.name === b.name && a.size === b.size && a.lastModified === b.lastModified
-      const merged = [...current, ...good.filter((file) => !current.some((c) => same(c, file)))]
-      if (merged.length > MAX_FILES) {
-        problems.push(`You can upload at most ${MAX_FILES} files at once.`)
-        return merged.slice(0, MAX_FILES)
-      }
-      return merged
-    })
-    setFileError(problems.join(' '))
+    const [merged, problems] = addFiles(selected, chosen, MAX_FILES)
+    setSelected(merged)
+    setFileError(problems)
   }
 
   function removeFile(index: number) {
@@ -228,7 +193,7 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
             {selected.length ? 'Add more files' : onFile ? 'Choose files to replace it' : 'Choose files'}
           </label>
           <p className="hint" id={hintId}>
-            PDF, JPG or PNG, up to {MAX_FILES} files, each under 15 MB. Phone photos: one photo per
+            {TYPES_TEXT}, up to {MAX_FILES} files, each under 15 MB. Phone photos: one photo per
             page, all pages.
             {slot.years.length > 1 && ` If you have your ${preferredYear} notice, upload that one.`}
           </p>

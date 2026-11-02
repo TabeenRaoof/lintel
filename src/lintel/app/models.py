@@ -227,3 +227,26 @@ class Job(Base):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
+class UploadBatch(Base):
+    """
+    A batch upload (decision 62): one adult's files, each page labelled, grouped into documents,
+    with a proposed slot for each. Nothing reaches a slot until the applicant confirms; then each
+    confirmed document goes through the usual upload and check (upload_document).
+    """
+
+    __tablename__ = "upload_batch"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("application.id"), index=True)
+    member_id: Mapped[int] = mapped_column(ForeignKey("household_member.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    status: Mapped[str] = mapped_column(String(20), default="proposed")  # or "confirmed"
+    classifier: Mapped[str] = mapped_column(String(100))  # which page classifier labelled it
+    files: Mapped[list] = mapped_column(JSON)  # stored name, type, size, pages, uploaded name
+    pages: Mapped[list] = mapped_column(JSON)  # one PageReading per page
+    documents: Mapped[list] = mapped_column(JSON)  # page indexes, type, year, proposed slot
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    application: Mapped[Application] = relationship()

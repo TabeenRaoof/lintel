@@ -31,6 +31,11 @@ class Settings:
     thorough_backend: str = field(default_factory=lambda: os.environ.get("THOROUGH_BACKEND", ""))
     max_upload_mb: int = field(default_factory=lambda: int(os.environ.get("MAX_UPLOAD_MB", "15")))
     max_files_per_upload: int = 10
+    # Batch upload (decision 62): which page classifier sorts the pages ("rules" or
+    # "vlm:<ollama model>"), and how many files one batch may hold.
+    batch_backend: str = field(default_factory=lambda: os.environ.get("BATCH_BACKEND", "rules"))
+    max_files_per_batch: int = 20
+    ollama_url: str | None = field(default_factory=lambda: os.environ.get("OLLAMA_URL"))
 
 
 def get_settings() -> Settings:

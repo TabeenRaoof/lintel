@@ -1,0 +1,116 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError, confirmBatch, uploadBatch } from '../../api'
+import type { BatchProposal } from '../../types'
+import { BatchUpload } from './BatchUpload'
+
+vi.mock('../../api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api')>()),
+  uploadBatch: vi.fn(),
+  confirmBatch: vi.fn(),
+}))
+
+const upload = vi.mocked(uploadBatch)
+const confirm = vi.mocked(confirmBatch)
+
+const PROPOSAL: BatchProposal = {
+  batch_id: 7,
+  status: 'proposed',
+  classifier: 'rules',
+  slots: [
+    { id: 11, slot: 'A', years: [2024] },
+    { id: 12, slot: 'B', years: [2025] },
+  ],
+  documents: [
+    {
+      index: 2,
+      label: 'Notice of Assessment, tax year 2024',
+      note: null,
+      reason: 'matches',
+      proposed_slot_id: 11,
+      pages: [
+        { index: 3, file_name: 'IMG_0003.HEIC', page_in_file: 1 },
+        { index: 4, file_name: 'IMG_0004.HEIC', page_in_file: 1 },
+      ],
+    },
+    {
+      index: 0,
+      label: 'T4 slip',
+      note: 'Not needed for this application.',
+      reason: 'not_noa',
+      proposed_slot_id: null,
+      pages: [{ index: 0, file_name: 't4.pdf', page_in_file: 1 }],
+    },
+  ],
+}
+
+function photo(name: string) {
+  return new File(['heic'], name, { type: 'image/heic' })
+}
+
+beforeEach(() => {
+  upload.mockReset()
+  confirm.mockReset()
+})
+
+function setup() {
+  const onConfirmed = vi.fn()
+  render(<BatchUpload token="tok" onConfirmed={onConfirmed} />)
+  return { user: userEvent.setup({ applyAccept: false }), onConfirmed }
+}
+
+describe('BatchUpload', () => {
+  it('shows the sorted proposal with each suggested slot already chosen', async () => {
+    upload.mockResolvedValue(PROPOSAL)
+    const { user } = setup()
+    const files = [photo('IMG_0003.HEIC'), photo('IMG_0004.HEIC')]
+
+    await user.upload(screen.getByLabelText('Choose all your files'), files)
+    await user.click(screen.getByRole('button', { name: 'Sort 2 files' }))
+
+    expect(upload).toHaveBeenCalledWith('tok', files)
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.querySelector('.batch-label')?.textContent)).toEqual([
+      'Notice of Assessment, tax year 2024',
+      'T4 slip',
+    ])
+    expect((screen.getByLabelText('Use Notice of Assessment, tax year 2024 for') as HTMLSelectElement).value).toBe('11')
+    expect((screen.getByLabelText('Use T4 slip for') as HTMLSelectElement).value).toBe('')
+    expect(screen.getByAltText('IMG_0003.HEIC, page 1').getAttribute('src')).toBe(
+      '/api/apply/tok/batch/7/pages/3/thumbnail',
+    )
+    expect(screen.getByText('Not needed for this application.')).toBeTruthy()
+  })
+
+  it("sends the applicant's corrections and reports each slot's result", async () => {
+    upload.mockResolvedValue(PROPOSAL)
+    confirm.mockResolvedValue({
+      results: [{ index: 2, slot_id: 12, slot: 'B', status: 'warning', messages: ['Wrong tax year.'], document_id: 9 }],
+    })
+    const { user, onConfirmed } = setup()
+
+    await user.upload(screen.getByLabelText('Choose all your files'), photo('IMG_0003.HEIC'))
+    await user.click(screen.getByRole('button', { name: 'Sort 1 file' }))
+    await user.selectOptions(await screen.findByLabelText('Use Notice of Assessment, tax year 2024 for'), '12')
+    await user.click(screen.getByRole('button', { name: 'Add 1 document' }))
+
+    expect(confirm).toHaveBeenCalledWith('tok', 7, [
+      { document: 2, slot_id: 12 },
+      { document: 0, slot_id: null },
+    ])
+    expect(await screen.findByText('Wrong tax year.')).toBeTruthy()
+    expect(onConfirmed).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it("shows the server's message when sorting isn't possible", async () => {
+    upload.mockRejectedValue(new ApiError(503, "We couldn't sort your pages right now. Please upload to each slot instead."))
+    const { user } = setup()
+
+    await user.upload(screen.getByLabelText('Choose all your files'), photo('IMG_0001.HEIC'))
+    await user.click(screen.getByRole('button', { name: 'Sort 1 file' }))
+
+    expect(await screen.findByText(/upload to each slot instead/)).toBeTruthy()
+  })
+})

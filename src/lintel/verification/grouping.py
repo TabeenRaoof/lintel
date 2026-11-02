@@ -1,0 +1,143 @@
+"""
+Sorting a batch's pages into documents, in plain code (decision 62; no model decides this).
+
+Pages arrive in upload order: every page of each file, file by file. Each page has already been
+labelled on its own (pages.py). This walks through them once and decides, for each page, whether
+it continues the document before it or starts a new one.
+
+A page CONTINUES the previous document only if all of these hold:
+
+  1. Same file, or both files are single photos. A PDF never joins another file, so "NOA 2024.pdf"
+     and "NOA 2025.pdf" stay apart even if their years can't be read. Photos (one page per file)
+     can join, because a 3-page NOA is usually 3 photos.
+  2. Both are readable. An unreadable page is always a document of its own, so the applicant sees
+     it and can retake it, instead of it hiding inside another document. The pages either side
+     of it are still compared with each other, so one blurry photo in the middle of an NOA's
+     photos doesn't split the NOA in two.
+  3. For NOA pages (NOA or reassessment): the previous document is an NOA too, and
+       - the printed years agree (a page with no year printed agrees with any year),
+       - the page isn't a second page 1 (two page 1s means two notices),
+       - its "Page N" doesn't repeat a number the document already has.
+     NOA and reassessment pages can join each other: a reassessment's page 3 shows only the "Tax
+     year" box, so on its own it reads as an NOA page. A reassessment's page 1 after an NOA's
+     page 1 is still split off by the second-page-1 rule.
+  4. A page with no NOA signs joins an NOA document only when its "Page N" carries straight on
+     from the document's last page: the "More information" page, which prints no year.
+  5. Pages that aren't NOA pages join each other when they are the same kind (two pages of one
+     T4, one letter...).
+
+A document's type and year come from its pages: a reassessment if any page says so, and the
+year printed on its pages (rule 3 keeps a document to one printed year).
+
+Photo order isn't fixed: page 2 may be photographed before page 1. That's why rule 3 splits on a
+second page 1, not on any page 1.
+"""
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+from lintel.verification.pages import (
+    NOA_PAGE_TYPES,
+    BatchFile,
+    PageReading,
+    PageRole,
+    PageType,
+)
+
+
+@dataclass
+class GroupedDocument:
+    pages: list[PageReading] = field(default_factory=list)
+
+    @property
+    def is_noa(self) -> bool:
+        return any(page.doc_type in NOA_PAGE_TYPES for page in self.pages)
+
+    @property
+    def doc_type(self) -> PageType:
+        if self.is_noa:
+            if any(page.doc_type == PageType.REASSESSMENT for page in self.pages):
+                return PageType.REASSESSMENT
+            return PageType.NOA
+        return Counter(page.doc_type for page in self.pages).most_common(1)[0][0]
+
+    @property
+    def tax_year(self) -> int | None:
+        years = [page.tax_year for page in self.pages if page.tax_year is not None]
+        return Counter(years).most_common(1)[0][0] if years else None
+
+    @property
+    def readable(self) -> bool:
+        return all(page.readable for page in self.pages)
+
+    @property
+    def looks_like(self) -> str | None:
+        if self.is_noa:
+            return None
+        return next((page.looks_like for page in self.pages if page.looks_like), None)
+
+    @property
+    def has_first_page(self) -> bool:
+        return any(page.page_role == PageRole.FIRST_PAGE for page in self.pages)
+
+    @property
+    def markers(self) -> set[int]:
+        return {page.marker for page in self.pages if page.marker is not None}
+
+
+def _same_file_or_both_photos(previous: PageReading, page: PageReading, files) -> bool:
+    if previous.file_index == page.file_index:
+        return True
+    return not files[previous.file_index].is_pdf and not files[page.file_index].is_pdf
+
+
+def continues(document: GroupedDocument, page: PageReading, files: list[BatchFile]) -> bool:
+    """True if `page` belongs to `document` (the rules in the module docstring)."""
+    previous = document.pages[-1]
+
+    # Rules 1 and 2.
+    if not _same_file_or_both_photos(previous, page, files):
+        return False
+    if not page.readable or not document.readable:
+        return False
+
+    # Rule 3: an NOA page.
+    if page.doc_type in NOA_PAGE_TYPES:
+        if not document.is_noa:
+            return False
+        year = document.tax_year
+        if page.tax_year is not None and year is not None and page.tax_year != year:
+            return False
+        if page.page_role == PageRole.FIRST_PAGE and document.has_first_page:
+            return False
+        if page.marker is not None and page.marker in document.markers:
+            return False
+        return True
+
+    # Rule 4: no NOA signs, but "Page N" carries on from the NOA's last page.
+    if document.is_noa:
+        return (
+            page.doc_type == PageType.OTHER
+            and page.marker is not None
+            and previous.marker is not None
+            and page.marker == previous.marker + 1
+        )
+
+    # Rule 5: the same kind of non-NOA document.
+    return page.doc_type == document.doc_type and page.looks_like == document.looks_like
+
+
+def group_pages(pages: list[PageReading], files: list[BatchFile]) -> list[GroupedDocument]:
+    """Pages in upload order -> documents, in the order their first page was uploaded."""
+    documents: list[GroupedDocument] = []
+    open_document: GroupedDocument | None = None  # the last readable document
+    for page in pages:
+        if not page.readable:
+            documents.append(GroupedDocument(pages=[page]))  # rule 2: on its own
+            continue
+        if open_document is not None and continues(open_document, page, files):
+            open_document.pages.append(page)
+        else:
+            open_document = GroupedDocument(pages=[page])
+            documents.append(open_document)
+    return documents

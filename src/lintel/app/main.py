@@ -20,6 +20,7 @@ from lintel.app.config import Settings, get_settings
 from lintel.app.db import Base, make_engine, make_session_factory, session_dependency
 from lintel.evaluation.backends import make_verifier
 from lintel.verification.contract import Verifier
+from lintel.verification.pages import make_page_classifier
 
 FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
@@ -28,12 +29,14 @@ FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 class AppState:
     settings: Settings
     fast_verifier: Verifier
+    page_classifier: object  # sorts the pages of a batch upload (decision 62)
 
 
 def create_app(
     settings: Settings | None = None,
     fast_verifier: Verifier | None = None,
     create_tables: bool | None = None,
+    page_classifier=None,
 ) -> FastAPI:
     settings = settings or get_settings()
     engine = make_engine(settings.database_url)
@@ -45,7 +48,11 @@ def create_app(
     get_db = session_dependency(make_session_factory(engine))
 
     app = FastAPI(title="Lintel", docs_url="/api/docs", openapi_url="/api/openapi.json")
-    app.state.lintel = AppState(settings, fast_verifier or make_verifier(settings.fast_backend))
+    app.state.lintel = AppState(
+        settings,
+        fast_verifier or make_verifier(settings.fast_backend),
+        page_classifier or make_page_classifier(settings.batch_backend, settings.ollama_url),
+    )
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.session_secret,

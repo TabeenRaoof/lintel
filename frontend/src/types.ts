@@ -67,6 +67,7 @@ export interface ApplicantView {
   contact_name: string
   application_date: string
   members: ApplicantMember[]
+  batch_available: boolean // one adult needs NOAs, so "upload everything at once" is offered
 }
 
 export type UploadStatus = 'ok' | 'warning' | 'blocked'
@@ -75,6 +76,50 @@ export interface UploadResult {
   status: UploadStatus
   messages: string[]
   detected_year: number | null
+  document_id: number
+}
+
+// ---------------------------------------------------------------------------
+// Batch upload (decision 62): every file at once, sorted into documents by the server
+// ---------------------------------------------------------------------------
+
+export interface BatchPage {
+  index: number // the page's number in the batch (for its thumbnail)
+  file_name: string
+  page_in_file: number
+}
+
+export type BatchReason = 'matches' | 'not_noa' | 'year_not_found' | 'wrong_year' | 'unreadable'
+
+export interface BatchDocument {
+  index: number // sent back when confirming
+  label: string // "Notice of Assessment, tax year 2024", "T4 slip"...
+  note: string | null // why it has no slot, in plain language
+  reason: BatchReason
+  proposed_slot_id: number | null
+  pages: BatchPage[]
+}
+
+export interface BatchSlot {
+  id: number
+  slot: string
+  years: number[]
+}
+
+export interface BatchProposal {
+  batch_id: number
+  status: 'proposed' | 'confirmed'
+  classifier: string
+  slots: BatchSlot[]
+  documents: BatchDocument[] // already sorted: slot A, slot B, other NOAs, everything else
+}
+
+export interface BatchResult {
+  index: number
+  slot_id: number
+  slot: string
+  status: UploadStatus
+  messages: string[]
   document_id: number
 }
 

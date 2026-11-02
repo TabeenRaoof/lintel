@@ -44,8 +44,25 @@ describe('SlotCard', () => {
       new File(['x'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument' }),
     )
 
-    expect(screen.getByRole('alert').textContent).toMatch(/notes\.docx: only PDF, JPG and PNG/)
+    expect(screen.getByRole('alert').textContent).toMatch(/notes\.docx: only PDF, JPG, PNG and HEIC/)
     expect(screen.queryByRole('button', { name: /Upload and check/ })).toBeNull()
+  })
+
+  it('accepts photos taken on an iPhone (HEIC, the camera default), even with no type set', async () => {
+    upload.mockResolvedValue({ status: 'ok', messages: [], detected_year: 2024, document_id: 7 })
+    const { user } = setup()
+    // Some browsers report HEIC with an empty type; the name is enough.
+    const photos = [
+      new File(['heic'], 'IMG_0001.HEIC', { type: 'image/heic' }),
+      new File(['heic'], 'IMG_0002.HEIC', { type: '' }),
+    ]
+
+    await user.upload(screen.getByLabelText('Choose files'), photos)
+    expect(screen.queryByRole('alert')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Upload and check 2 files' }))
+
+    expect(upload).toHaveBeenCalledWith('tok', 11, photos)
+    expect(await screen.findByText('Looks good — tax year 2024 found')).toBeTruthy()
   })
 
   it('shows the plain-language warning and offers a replacement', async () => {

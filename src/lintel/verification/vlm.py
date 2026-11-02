@@ -78,7 +78,11 @@ def first_page_as_jpeg(files: list[Path], max_side: int = IMAGE_MAX_SIDE) -> byt
     else:
         with Image.open(first) as opened:
             image = ImageOps.exif_transpose(opened).convert("RGB")
+    return encode_jpeg(image, max_side)
 
+
+def encode_jpeg(image: Image.Image, max_side: int = IMAGE_MAX_SIDE) -> bytes:
+    """An RGB image as a JPEG, resized so its longest side is at most `max_side`."""
     array = np.array(image)
     longest = max(array.shape[:2])
     if longest > max_side:

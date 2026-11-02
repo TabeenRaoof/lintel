@@ -4,6 +4,7 @@ import { ApiError, getApplication } from '../api'
 import { Alert } from '../components/Alert'
 import { CopyLink } from '../components/CopyLink'
 import { Spinner } from '../components/Spinner'
+import { BatchUpload } from '../components/applicant/BatchUpload'
 import { SlotCard } from '../components/applicant/SlotCard'
 import { usePageTitle } from '../components/usePageTitle'
 import { formatDate } from '../format'
@@ -122,6 +123,8 @@ export function ApplicantDashboard() {
           <p>{error.message}</p>
         </Alert>
       )}
+
+      {view.batch_available && <BatchUpload token={token} onConfirmed={load} />}
 
       <h2>Household members</h2>
       {slots.length > 0 && (

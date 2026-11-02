@@ -10,6 +10,8 @@ import type {
   Agency,
   ApplicantView,
   ApplicationDetail,
+  BatchProposal,
+  BatchResult,
   Caseworker,
   CreateApplicationRequest,
   CreateApplicationResponse,
@@ -134,6 +136,31 @@ export function uploadToSlot(token: string, slotId: number, files: File[]): Prom
     method: 'POST',
     form,
   })
+}
+
+/** Batch upload: send every file; the server sorts the pages and proposes a slot for each. */
+export function uploadBatch(token: string, files: File[]): Promise<BatchProposal> {
+  const form = new FormData()
+  for (const file of files) {
+    form.append('files', file)
+  }
+  return request(`/api/apply/${encodeURIComponent(token)}/batch`, { method: 'POST', form })
+}
+
+/** Confirm where each document goes (slot_id null: don't use it). Each one is then checked. */
+export function confirmBatch(
+  token: string,
+  batchId: number,
+  assignments: { document: number; slot_id: number | null }[],
+): Promise<{ results: BatchResult[] }> {
+  return request(`/api/apply/${encodeURIComponent(token)}/batch/${batchId}/confirm`, {
+    method: 'POST',
+    json: { assignments },
+  })
+}
+
+export function batchThumbnailUrl(token: string, batchId: number, pageIndex: number): string {
+  return `/api/apply/${encodeURIComponent(token)}/batch/${batchId}/pages/${pageIndex}/thumbnail`
 }
 
 // ---------------------------------------------------------------------------

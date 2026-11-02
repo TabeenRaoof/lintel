@@ -1126,3 +1126,47 @@ fieldset.members legend {
     margin-bottom: var(--space-2);
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Batch upload (decision 62)                                          */
+/* ------------------------------------------------------------------ */
+
+.batch-section {
+  margin: var(--space-5) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg-subtle);
+}
+
+.batch-section h2 {
+  margin-top: 0;
+}
+
+.batch-table {
+  background: var(--color-bg);
+}
+
+.batch-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.batch-thumbs img {
+  width: 4.5rem;
+  height: auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.batch-files {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.batch-label {
+  margin: 0;
+  font-weight: 600;
+}
