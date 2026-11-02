@@ -2,6 +2,8 @@
 
 Evaluation numbers for the NOA checks. Updated 2026-11-02: the first real-camera photos (print pack).
 
+**Frozen as v1 (decision 61).** The 600-item synthetic test set (seed 7331) and every result on it below are kept as they are. Fine-tuning comparisons use the new page-level test set ([dataset-v2-spec.md](dataset-v2-spec.md)), not this one.
+
 ## How to read these numbers
 
 - **All results here are on synthetic data.** The generator and the rules were written by the same people (Claude, reviewed by Tabeen), so the synthetic set can share blind spots with the rules. These numbers show the pipeline works on documents like the ones we imagined. The real held-out set (runbook section 4) is the honest check, and it isn't done yet.

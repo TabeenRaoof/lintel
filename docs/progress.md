@@ -114,3 +114,21 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Tabeen's answers on Spark plan v2 recorded (decision 60). Started: the E4B download for its zero-shot baseline, then the 12B export test. The network gives about 0.6 MB/s, so E4B (6.6 GB) takes about 3 hours and the 12B weights (25 GB) about 12; the 12B download is paused until E4B is in.
 - Decisions 55 and 57, and the photo-reading fix, still waiting.
 
+
+## 2026-11-02 (evening): batch upload, HEIC, dataset answers
+
+**Done**
+- **Batch upload** (decision 62), built as the demo feature: one adult chooses all their files; each page is labelled (`src/lintel/verification/pages.py`: the rules by default, a model through `BATCH_BACKEND`, with the dataset v2 answer shape); pages are grouped into documents in plain code (`grouping.py`); a slot is proposed for each (`app/batch.py`); the applicant confirms or corrects in a table sorted by slot, with page thumbnails; each confirmed document goes through the existing upload and check. New table `upload_batch` with an Alembic migration (applies and rolls back cleanly).
+- On the synthetic demo pack, the rules sorted all 14 pages into the 8 right documents in 2.6 s, with the expected slots (A, B, wrong year, not needed, unreadable).
+- **iPhone photos (HEIC)** accepted and converted to upright JPEG without metadata (decision 63). Tests: an iPhone-style HEIC (sideways pixels, rotation tag, location) uploads, is checked as a 2024 NOA, and is stored upright with no location; the slot card accepts `.HEIC` files even when the browser gives no type.
+- Tests: 153 Python (33 new), 24 front-end (4 new); lint and type checks clean; production build works.
+- Dataset answers recorded (decision 61); the old test set is frozen as v1. Spark session 1 logistics recorded (decision 64).
+- Started: Gemma 4 E4B zero-shot on the v1 test set (600 items), the fallback's baseline.
+
+**For Tabeen to review (Walkthrough)**
+- `grouping.py` (the five rules in its docstring), `batch.propose_slot()` and `batch.confirm_batch()`.
+- Claude's choices in decision 62 (unreadable pages alone, PDFs never joined, slot-only corrections, unused files kept).
+
+**Open**
+- On campus Nov 3–4: the 12B export test (Hugging Face weights into Ollama; MLX as the fallback).
+- Not checked in a real browser yet (component tests and API tests only).

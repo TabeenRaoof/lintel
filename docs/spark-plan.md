@@ -44,7 +44,7 @@ Draft spec: [dataset-v2-spec.md](dataset-v2-spec.md). Rules from the plan:
 
 ## Spark sessions
 
-- **S1:** setup, Unsloth smoke test (50 examples), export test, vLLM throughput at 1, 4, 8 and 16 concurrent requests.
+- **S1:** setup, Unsloth smoke test (50 examples), export test, vLLM throughput at 1, 4, 8 and 16 concurrent requests. Model weights download on the Spark itself; the fine-tuned model comes back as a 4-bit GGUF (about 7 GB) or on a USB drive (decision 64).
 - **S2–S3:** fine-tune 12B and 31B.
 - **S4:** buffer or a second run.
 - Debug the scripts on the Mac first (mlx-tune; note the API gaps).

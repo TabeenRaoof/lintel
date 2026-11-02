@@ -1,6 +1,6 @@
 # Dataset v2 spec (draft)
 
-**Status: Proposed** (decision 59), for Tabeen's approval. Nothing here is built yet. The questions at the bottom need answers first.
+**Status: questions answered** (decisions 59–61). The label schema, classes, split rule and stamp handling are settled; the sizes and success bars are still proposals, to be fixed after S1 measures training speed. The page labels already have a first user: the batch upload's page classifier answers in this shape (decision 62).
 
 Purpose: page-level data to fine-tune Gemma 4 (12B and 31B) on the Spark and to compare base with fine-tuned, and 12B with 31B ([spark-plan.md](spark-plan.md)).
 
@@ -62,7 +62,7 @@ Never generated: Canadian IDs, passports, PR cards or status documents of any ki
 | Smoke test (S1) | 50 | From the train split |
 | Train | about 6,000 (about 2,000 documents) | About 45% NOA or reassessment, 15% other CRA, 10% housing letters, 10% pay stubs, 20% other (no IDs, decision 60). Forms: 40% synthetic photo, 30% scan, 30% text render |
 | Validation | about 600 | Picks the checkpoint; never used to report results |
-| Synthetic test | about 1,200 | Reported by form and by class |
+| Synthetic test | about 1,200 | Reported by form and by class. The old 600-document test set (seed 7331) stays frozen as v1 and isn't used for fine-tuning comparisons |
 | Printed photos | about 150 | Tabeen photographs them; about 2/3 training, 1/3 held-out test |
 | Real NOA photos | counts only | Tabeen runs them on the Mac (runbook section 4); never on the Spark |
 
@@ -74,10 +74,10 @@ Fixed before any training run, as the plan requires. Claude drafts them once the
 
 ## Questions for Tabeen
 
-1. **Page role:** two fields (`page_role` plus `shows_line_23600`) or one field with a value for each role? Two fields handle a one-page NOA that has both, and the app's completeness rule already needs both facts separately.
-2. **Tax year on pages without it:** label only the year printed on the page (`null` otherwise), or the document's year on every page? Claude recommends the printed year: labelling a year the page doesn't show teaches the model to guess.
+1. ~~Page role~~ **Answered (decision 61):** two fields, `page_role` plus `shows_line_23600`.
+2. ~~Tax year on pages without it~~ **Answered (decision 61):** only the year printed on the page; the document's year is derived in code (`grouping.py`).
 3. ~~ID documents~~ **Answered (decision 60):** dropped for Nov 12 unless Tabeen confirms the MIDV-2020 license himself; if kept, stamped like every other class.
 4. ~~Printed photos in training?~~ **Answered (decision 60):** yes, about 2/3 training and 1/3 held-out test, split by source document.
-5. **Grouping pages into documents:** a batch upload has to sort pages into documents for the applicant's table. These labels say what each page is, not which pages belong together. Is grouping by page number and year enough, or should the model be trained on it too?
+5. ~~Grouping pages into documents~~ **Answered (decision 61):** in plain code, not by the model (`grouping.py`, decision 62).
 6. ~~The SPECIMEN stamp~~ **Answered (decision 60):** kept on every page, with position, size, rotation and opacity randomized across all classes; no unstamped crops; the risk is measured on real NOA photos (fine-tuned against base).
-7. **The old test set** (seed 7331, 600 documents; the base models were scored on it): also label its pages so the fine-tuned model is scored on exactly the same documents? Only if regenerating it reproduces the same documents, which Claude would check, not assume.
+7. ~~The old test set~~ **Answered (decision 61):** not re-labelled. It and its results are frozen as **v1**; every fine-tuning comparison uses the new page-level test set.
