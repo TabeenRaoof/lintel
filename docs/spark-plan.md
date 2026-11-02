@@ -13,7 +13,7 @@ Hackathon judges score how much we use the DGX Spark and how we justify it: "it'
 
 ## What the Spark has to justify
 
-1. **Training a model a laptop can't hold:** LoRA fine-tune of Gemma 4 31B (about 62 GB in 16-bit). Spark only.
+1. **Training a model a laptop can't hold:** a 16-bit LoRA of a 31B model (Gemma 4 31B, about 62 GB of weights). Spark only. Always say "16-bit LoRA of a 31B model", never "training a 31B model": 4-bit QLoRA of the 31B needs only about 22 GB (decision 60).
 2. **Training where the data may live:** an agency's real documents can't go to a cloud GPU; an on-prem box can train on them. The demo uses synthetic data only.
 3. **Train big, deploy small:** compare fine-tuned 12B with fine-tuned 31B and report what the large model buys, especially on real photos.
 4. **Secondary:** concurrent throughput for annual-review spikes (one benchmark).
@@ -22,8 +22,8 @@ Hackathon judges score how much we use the DGX Spark and how we justify it: "it'
 
 - Small: `gemma4:12b` (current best, Apache 2.0). Large: Gemma 4 31B (Apache 2.0).
 - First verify LoRA fine-tuning support for both in Unsloth on the Spark. The 12B is encoder-free unified multimodal: confirm, don't assume.
-- Fallback if 12B training is unsupported: Qwen2.5-VL-7B (NVIDIA's own Spark fine-tuning playbook).
-- Verify the export path: trained adapter, merged model, runs on the Mac via Ollama or MLX.
+- Fallback if 12B image training is unsupported: **Gemma 4 E4B** (Unsloth has vision examples for it), with a zero-shot baseline on the Mac test set first (decision 60). Qwen2.5-VL-7B (NVIDIA's own Spark fine-tuning playbook) is no longer the fallback.
+- Verify the export path: trained adapter, merged model, runs on the Mac via Ollama or MLX. Tested first on the Mac with the base 12B weights standing in for merged ones: Hugging Face weights into Ollama; if that fails, a 4-bit MLX conversion with `mlx-vlm` (decision 60).
 
 ## Dataset v2 (page level)
 
@@ -51,7 +51,7 @@ Draft spec: [dataset-v2-spec.md](dataset-v2-spec.md). Rules from the plan:
 
 ## Demo app (minimal)
 
-FastAPI plus SQLite: batch upload, a sorted table the applicant confirms, a simple caseworker list. (The app already built uses Postgres; see the open question in the progress notes.)
+FastAPI plus SQLite: batch upload, a sorted table the applicant confirms, a simple caseworker list. **Update (decision 60):** keep the existing stack if it runs, and add no new production features before Nov 12. It runs on SQLite without Docker (checked Nov 2).
 
 ## Guardrails
 
@@ -75,7 +75,7 @@ Status: **Verified** = read in a primary source. **Unverified** = reported by a 
 
 What this means for the claims:
 
-- **Claim 1 needs careful wording.** Unsloth says 31B QLoRA (4-bit) needs about 22 GB, which a 32 GB Mac could hold in principle. What a laptop can't hold is the **16-bit** 31B (about 62 GB of weights). Say "16-bit LoRA of a 31B model", not "training a 31B model".
+- **Claim 1 needs careful wording.** Unsloth says 31B QLoRA (4-bit) needs about 22 GB, which a 32 GB Mac could hold in principle. What a laptop can't hold is the **16-bit** 31B (about 62 GB of weights). Say "16-bit LoRA of a 31B model", not "training a 31B model" (Tabeen agreed, decision 60).
 - **The export step is the critical path for the real-photo result.** The real-NOA test runs on Tabeen's Mac, so a fine-tuned model that Ollama (or MLX) can't load with vision would leave only synthetic and printed-photo results.
 
 ## Organizer questions

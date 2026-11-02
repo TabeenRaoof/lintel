@@ -110,6 +110,7 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 
 **Open**
 - Tabeen: answers to the dataset questions; organizer answers; Spark bookings for S1–S4.
-- The demo app: the plan says FastAPI plus SQLite, but the app already built uses Postgres (in Compose). Keep it or slim it down?
+- ~~The demo app~~ Answered (decision 60): keep the existing stack. Checked Nov 2: 120 Python and 20 front-end tests pass, and the app runs on SQLite without Docker (applicant upload, warning, caseworker queue, agency isolation, override needs a note).
+- Tabeen's answers on Spark plan v2 recorded (decision 60). Started: the E4B download for its zero-shot baseline, then the 12B export test. The network gives about 0.6 MB/s, so E4B (6.6 GB) takes about 3 hours and the 12B weights (25 GB) about 12; the 12B download is paused until E4B is in.
 - Decisions 55 and 57, and the photo-reading fix, still waiting.
 
