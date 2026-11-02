@@ -99,3 +99,17 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Decision 55: real data now favours option C.
 - Batch 2 (new pack, after the fixes) for the honest test.
 
+## 2026-11-02 (later): Spark plan v2
+
+**Done**
+- Explained why the Spark was barely used: the Build Plan gave it only the large-model evaluation, and for single requests it is no faster than the Mac (273 GB/s against 400 GB/s).
+- Tabeen decided Spark plan v2 (decision 58, [spark-plan.md](spark-plan.md)): LoRA fine-tuning of Gemma 4 31B and 12B, train big and deploy small, and one concurrency benchmark.
+- First step 1, the feasibility check (in [spark-plan.md](spark-plan.md)). Unsloth lists both sizes, but nothing confirms 12B vision training. 31B QLoRA needs about 22 GB, so the "laptop can't hold it" claim holds only for 16-bit (about 62 GB). Exporting a fine-tuned Gemma 4 with vision to Ollama is unverified and the riskiest step. The MIDV-2020 license isn't confirmed.
+- First step 2: dataset v2 draft (decision 59, [dataset-v2-spec.md](dataset-v2-spec.md)), with seven questions.
+- First step 3: organizer questions listed in [spark-plan.md](spark-plan.md).
+
+**Open**
+- Tabeen: answers to the dataset questions; organizer answers; Spark bookings for S1–S4.
+- The demo app: the plan says FastAPI plus SQLite, but the app already built uses Postgres (in Compose). Keep it or slim it down?
+- Decisions 55 and 57, and the photo-reading fix, still waiting.
+
