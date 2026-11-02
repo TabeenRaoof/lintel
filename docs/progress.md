@@ -129,6 +129,11 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - `grouping.py` (the five rules in its docstring), `batch.propose_slot()` and `batch.confirm_batch()`.
 - Claude's choices in decision 62 (unreadable pages alone, PDFs never joined, slot-only corrections, unused files kept).
 
+**Later the same evening (home network, about 46 MB/s)**
+- **E4B zero-shot on v1** ([results.md](results.md)): 1 false rejection (the shared one), 4 misses (housing-office letters called 2025 NOAs, the decision-55 gap), year right on all 350 readable NOAs, 2.5 s / 3.5 s. Loses to the 12B on misses by decision 51.
+- **Export test** (decision 65, Proposed; [spark-plan.md](spark-plan.md)): base 12B weights into Ollama at int4 work with images (20/20 type, 14/14 year) but refuse forced JSON and are slower (5.9 s); 4-bit MLX works (20/20, 13/14, 3.0 s) but the app can't call it. The GGUF route is untested.
+- Ollama stopped. The 12B weights (24 GB) and the MLX copy (6.4 GB) are in the session scratchpad; the imported Ollama model `lintel-export-test:12b-int4` (8.1 GB) is still installed.
+
 **Open**
-- On campus Nov 3–4: the 12B export test (Hugging Face weights into Ollama; MLX as the fallback).
+- Decision 65: how the fine-tuned model comes back (Claude proposes merged 16-bit safetensors) and the JSON fallback for runners without forced JSON.
 - Not checked in a real browser yet (component tests and API tests only).

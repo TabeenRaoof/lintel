@@ -69,7 +69,7 @@ Status: **Verified** = read in a primary source. **Unverified** = reported by a 
 | Does Unsloth work on the Spark? | Unsloth has a multi-arch image (`unsloth/unsloth:latest`, amd64 and arm64). The one Spark bug found, [issue 4867](https://github.com/unslothai/unsloth/issues/4867), was for GPT-OSS models, not Gemma; closed Oct 11, 2026 with a fix. A separate report (not read in full) says `uv sync` can install a CPU-only torch on aarch64, so check `torch.cuda.is_available()` first. Unsloth's Gemma 4 page has a Spark section for vLLM inference only. | Gemma training on the Spark **unknown** |
 | NVIDIA's own playbook | [VLM fine-tuning](https://build.nvidia.com/spark/vlm-finetuning/overview): Qwen2.5-VL-7B with GRPO (images) and InternVL3-8B (video), a Docker image with Streamlit UIs, "2 hours for setup plus a short image training run". No export, merge or publishing steps. | Verified (fallback exists; export isn't covered) |
 | Export to a GGUF | Unsloth documents `save_pretrained_gguf` (q4_k_m, q8_0, f16). The page doesn't cover merging to 16-bit or exporting the vision projector (mmproj). | Text export **verified**; vision **unknown** |
-| Loading it in Ollama | [Ollama's import docs](https://docs.ollama.com/import) cover a safetensors folder or a GGUF; they don't mention adapters, architectures or vision. One author reports that a split text plus mmproj export failed to load for a custom Gemma 4 in Ollama 0.24 and worked as one merged file. The webAI adapter's card calls its llama.cpp vision path "untested". | **Unverified, and the riskiest step** |
+| Loading it in Ollama | [Ollama's import docs](https://docs.ollama.com/import) cover a safetensors folder or a GGUF; they don't mention adapters, architectures or vision. One author reports that a split text plus mmproj export failed to load for a custom Gemma 4 in Ollama 0.24 and worked as one merged file. The webAI adapter's card calls its llama.cpp vision path "untested". | **Tested Nov 2 for safetensors (works with images; no forced JSON); GGUF still untested.** See "Export test" below |
 | mlx-tune (Mac debugging) | [Docs](https://arahim.dev/mlx-tune/vlm.html): vision LoRA with `save_pretrained_merged`; no GGUF export; batch size fixed at 1. Names Gemma 4 E2B, E4B, 26B and 31B; says nothing about the 12B. Memory figures: 32 GB+ for 7B-class models. | 12B **unknown** |
 | MIDV-2020 license | The plan says CC BY-SA 2.5. The dataset's page wouldn't load (expired certificate; not bypassed) and no search result gave its terms. | **Unverified** |
 
@@ -77,6 +77,23 @@ What this means for the claims:
 
 - **Claim 1 needs careful wording.** Unsloth says 31B QLoRA (4-bit) needs about 22 GB, which a 32 GB Mac could hold in principle. What a laptop can't hold is the **16-bit** 31B (about 62 GB of weights). Say "16-bit LoRA of a 31B model", not "training a 31B model" (Tabeen agreed, decision 60).
 - **The export step is the critical path for the real-photo result.** The real-NOA test runs on Tabeen's Mac, so a fine-tuned model that Ollama (or MLX) can't load with vision would leave only synthetic and printed-photo results.
+
+## Export test on the Mac (2026-11-02, decision 65)
+
+The base `google/gemma-4-12B-it` weights (one 24 GB BF16 file, architecture `Gemma4UnifiedForConditionalGeneration`) stood in for merged fine-tuned weights. Both checks used page 1 of the first 20 dev items, the same prompt, and no forced JSON schema, so every model was asked the same way.
+
+| Path | What happened | Type right | Year right | Median per page |
+| --- | --- | --- | --- | --- |
+| Official tag `gemma4:12b-it-q4_K_M` (reference) | Ollama's llama.cpp runner | 20/20 | 14/14 | 3.1 s |
+| **Ollama import:** `ollama create --quantize int4` from the Hugging Face folder | Imported in 28 s (8.1 GB). Runs on Ollama's **MLX** runner and reads images. `q4_K_M` isn't offered for this import (only int4, int8, nvfp4, mxfp4, mxfp8). **Forced JSON (`format`) is refused** ("structured output is unavailable"). Thinking is on by default, so it must be turned off, as the app already does | 20/20 | 14/14 | 5.9 s |
+| **MLX:** `mlx_vlm.convert -q --q-bits 4` (mlx-vlm 0.7.11), run with `mlx_vlm.generate` | Converted in 12 s (6.4 GB, 4.55 bits per weight) | 20/20 | 13/14 (a sideways photo with the RRSP-year trap: 2022 for 2025) | 3.0 s |
+
+What it means:
+
+- **Merged weights can come back to the Mac and run with images, by either path.** Twenty items can't support a rate; they show that both paths work end to end and see the pages.
+- **The app can't use the Ollama import as it is.** The vision checker and the page classifier force their JSON shape through `format`. They would need a fallback that asks for JSON in the prompt and validates it (the validation already exists). Not built.
+- **The app can't reach MLX today.** It talks to Ollama's API; MLX would need a small server in front of it. Not built.
+- **The 4-bit GGUF route in decision 64 is still untested.** It depends on llama.cpp's converter supporting `gemma4_unified` with its image input. The tested route is merged 16-bit safetensors (24 GB for the 12B, about 62 GB for the 31B), copied to the Mac and imported there.
 
 ## Organizer questions
 

@@ -113,6 +113,21 @@ Text PDFs and scans: no errors for any model, except Qwen3-VL's two misses (scan
 
 Twenty items can't support any rate (an upper bound of about 20%). They only show that each model, the prompt and the JSON schema work end to end.
 
+## Gemma 4 E4B, zero-shot: the fine-tuning fallback's baseline (Nov 2)
+
+`gemma4:e4b-it-q4_K_M` (7.5B parameters as Ollama reports them, Q4_K_M) is the fallback if the 12B can't be fine-tuned on images (decision 60). Run like the other three: the same 600 test items (v1), one request at a time, thinking off, Ollama 0.40.13, page 1 at 1280 px.
+
+| Checker | False rejections | Misses | Year errors | Latency p50 / p95 |
+| --- | --- | --- | --- | --- |
+| gemma4:12b-it-q4_K_M (above) | 2/283 (≤ 2.2%) | 0/317 (≤ 0.9%) | 9/355 (≤ 4.4%) | 4.0 s / 6.4 s |
+| **gemma4:e4b-it-q4_K_M** | 1/283 (≤ 1.7%) | **4/317 (≤ 2.9%)** | 7/355 (≤ 3.7%) | **2.5 s / 3.5 s** |
+
+- **The false rejection** is positive-0347, the one every checker shares (OCR missed page 2's summary table).
+- **The four misses are all housing-office letters**, called a 2025 NOA (three text PDFs, one scan). The page check found no NOA page and returned "can't tell", so nothing stopped them: the same gap as Qwen3-VL's two misses (decision 55). E4B named all 10 housing-office letters as NOAs, like both Qwen models; the 12B named all 10 correctly. It also called 2 of the 5 GST/HST "Notice of assessment" look-alikes NOAs (they were warned for other reasons).
+- **Tax year:** right on all 350 readable NOAs. All 7 year errors are on deliberately unreadable photos, and every one of those got the "unreadable" warning.
+- **Speed:** the fastest model tested, 1.6 to 1.8 times faster than the 12B. Steady through the run (block medians 2.2–2.6 s); the first item, which loads the model, took 10.7 s.
+- **By decision 51 it would lose to the 12B:** a tie on false rejections (1 against 2), but 4 misses against 0 is not a tie. As a base for fine-tuning, that's the gap training has to close: housing-office letters and the look-alike notice.
+
 ## Real camera: print pack, batch 1 (Nov 2)
 
 Tabeen printed the print pack (16 synthetic, stamped documents, 36 pages; decision 56) and photographed every page with an iPhone 16: lamp light at night and daylight, strong shadows, angles, hand-held, pages lying on other pages, two sideways; carpet, wood and bedding behind. Synthetic documents, but a real camera, real paper and real light.
