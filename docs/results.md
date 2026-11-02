@@ -1,6 +1,6 @@
 # Results
 
-Evaluation numbers for the NOA checks. Updated 2026-10-31 (evening): the small vision-model comparison.
+Evaluation numbers for the NOA checks. Updated 2026-11-02: the first real-camera photos (print pack).
 
 ## How to read these numbers
 
@@ -111,6 +111,23 @@ Text PDFs and scans: no errors for any model, except Qwen3-VL's two misses (scan
 
 Twenty items can't support any rate (an upper bound of about 20%). They only show that each model, the prompt and the JSON schema work end to end.
 
+## Real camera: print pack, batch 1 (Nov 2)
+
+Tabeen printed the print pack (16 synthetic, stamped documents, 36 pages; decision 56) and photographed every page with an iPhone 16: lamp light at night and daylight, strong shadows, angles, hand-held, pages lying on other pages, two sideways; carpet, wood and bedding behind. Synthetic documents, but a real camera, real paper and real light.
+
+| Checker | Real NOAs wrongly warned | Wrong documents let through |
+| --- | --- | --- |
+| Rules pipeline | **7/11** | 0/5 |
+| gemma4:12b-it-q4_K_M | **3/11** | 0/5 |
+
+Eleven NOAs are far too few for a rate; these numbers show a direction, and it is a strong one.
+
+- **The synthetic photos are too easy.** The rules wrongly warned 1 of 78 synthetic NOA photos, but 7 of 11 real ones. On real photos the OCR reads too little of the page, so pages aren't recognised as NOA pages: "not an NOA" (3), "pages missing" (3), "tax year not found" (1). Reading the photos at full resolution instead of 2,200 px (an experiment, not adopted) changed which documents failed but not how many (6/11), so resolution alone isn't the cause.
+- **Gemma read the type and the year right on all 11 NOAs.** Its 3 false rejections all come from the page check, which uses the rules' OCR ("pages missing"). It misread the year on the page-1-only document (2023 for 2025); that upload was warned anyway.
+- **On real photos the vision model beats the rules on false rejections** (3 against 7), the Build Plan's condition for putting a model in the product. A bigger real-camera test is needed before changing decision 43.
+- **Decision 55, with real data:** on P06, P07 and P08 the OCR found no NOA page at all, and Gemma rightly passed all three. Option A (warn when plain code finds no NOA page) would have wrongly warned all three.
+- **This batch is now used for fixing** (decision 57): it is no longer an honest test. A second batch, from a new pack, is the honest test after the fixes.
+
 ## How the OCR got here (development set)
 
 Photo false rejections on the dev set, as each fix went in (decision 42):
@@ -125,7 +142,7 @@ Text PDFs and scans had no errors from the start.
 
 ## Known limitations
 
-1. **Synthetic only.** The real held-out set (10–20 of Tabeen's photos, counts only) is the honest check. Real phone photos have glare, curled paper, fingers and busy backgrounds that the generator doesn't make. The print pack (runbook section 7) adds a real camera on synthetic documents.
+1. **Synthetic only.** The real held-out set (10–20 of Tabeen's photos, counts only) is the honest check. Real phone photos have glare, curled paper, fingers and busy backgrounds that the generator doesn't make. The print pack's first batch shows the synthetic photos are much easier than real ones (above).
 2. **Same author for generator and rules.** The rules were designed from CRA's public sample and one reassessment; the generator copies the same layout. A real NOA layout change would hit both.
 3. **One reassessment sample.** Reassessment layout and wording come from a single public example.
 4. **Non-document photos** are artificial (see above).

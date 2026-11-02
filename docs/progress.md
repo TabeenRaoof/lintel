@@ -84,3 +84,18 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - A vision model alone can make an upload pass when plain code finds no NOA page (55): the cause of Qwen3-VL's two misses. Fix proposed, not built.
 - Print pack built (56): 16 synthetic documents, 36 pages, in `data/print/`, for Tabeen to print and photograph (runbook section 7). Every clean PDF gets its expected result. Waiting for the photos.
 - Layout differences between real and synthetic NOAs: Tabeen to describe in words, if he sees any.
+
+## 2026-11-02: print pack, batch 1
+
+**Done**
+- Tabeen printed the print pack and photographed all 36 pages (iPhone 16, varied conditions; no location data, nothing personal in frame). Photos sorted into `data/print/photos/` by page order, confirmed by the labels and page numbers the OCR found.
+- Rules: 7 of 11 real NOAs wrongly warned (synthetic photos: 1 of 78). Gemma: 3 of 11, all from the page check. All 5 wrong documents warned by both. Write-up in [results.md](results.md).
+- Experiment: OCR at full resolution gave 6 of 11, so it isn't only resolution.
+
+**Decided:** nothing new.
+
+**Open**
+- Fixing photo reading and the page check on real photos, with batch 1 as the development set (57, proposed).
+- Decision 55: real data now favours option C.
+- Batch 2 (new pack, after the fixes) for the honest test.
+

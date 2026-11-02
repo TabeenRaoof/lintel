@@ -41,6 +41,7 @@ On a held-out synthetic test set (600 uploads; thresholds tuned on a separate de
 - Three small vision models on the Mac, each run on all 600 items, the winner picked by a rule agreed before the runs: **Gemma 4 12B**. Tied with Qwen3-VL on errors, the only one not fooled by the housing-office letter, and the fastest (6.4 s p95).
 - The two Qwen models called every housing-office letter asking for an NOA an NOA, with their own confidence at 0.98–1.0. A strong slide: "the model was certain, and wrong; that's why model confidence never drives a decision here."
 - No model beat the rules on false rejections, so the fast check stays the rules (0.6 s, 1.7 s p95). Gemma's gain is the message: it names a photo of something else as "not an NOA".
+- **Real camera** (synthetic documents, printed and photographed): the rules wrongly warned 7 of 11 real NOA photos, against 1 of 78 synthetic ones; Gemma 3 of 11. "Our fake photos were too easy" is a strong honest slide. *(Update with batch 2 after the fixes.)*
 - Large model from the Spark: *(fill in)*. The two-tier design survives only if the large model beats the small one on hard negatives, and Gemma 12B leaves little to beat on the synthetic ones (97 of 98 named correctly, no misses).
 - Real held-out set: *(fill in counts from runbook section 4)*.
 
