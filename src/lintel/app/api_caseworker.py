@@ -13,12 +13,12 @@ a form on another site can't submit them.
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from lintel.app import models, services
+from lintel.app import models, pdfs, services
 from lintel.app.security import verify_password
 
 
@@ -193,6 +193,25 @@ def build_router(get_db, get_state) -> APIRouter:
         except services.InvalidRequest as exc:
             raise HTTPException(422, str(exc)) from None
         return {"application_date": application.application_date.isoformat()}
+
+    @router.get("/caseworker/slots/{slot_id}/pdf")
+    def slot_pdf(
+        slot_id: int,
+        request: Request,
+        caseworker: models.Caseworker = Depends(current_caseworker),
+        db: Session = Depends(get_db),
+    ):
+        """The slot's documents as one PDF, opened in the browser (decision 68)."""
+        slot = _get(services.caseworker_slot, db, caseworker, slot_id)
+        data = pdfs.slot_pdf(slot, get_state(request).settings.storage_dir)
+        if data is None:
+            raise HTTPException(404, "Nothing uploaded yet.")
+        disposition = f'inline; filename="{pdfs.pdf_filename(slot)}"'
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store"},
+        )
 
     @router.get("/caseworker/documents/{document_id}/files/{file_id}")
     def download(

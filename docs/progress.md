@@ -151,5 +151,21 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Tests: 164 Python (11 new); lint clean.
 
 **Open**
-- Tabeen: batch 1 is in the training split (decision 60) but now also the demo pack (decision 67); Claude's choices in 66; whether to keep `lintel-export-test:12b-int4` now that 65 is decided; the grouping finding above; the full manual run in a browser before Nov 12 (Claude's pass used 3 documents; the Chrome tool uploads at most 10 MB at a time).
+- ~~Tabeen: batch 1 is in the training split (decision 60) but now also the demo pack (decision 67); Claude's choices in 66; whether to keep `lintel-export-test:12b-int4` now that 65 is decided; the grouping finding above;~~ Answered (below). The full manual run in a browser before Nov 12 (Claude's pass used 3 documents; the Chrome tool uploads at most 10 MB at a time).
 - Gemma sorting a 10-photo batch takes about a minute (one page at a time). Sending pages in parallel would shorten it; not built.
+
+## 2026-11-03 (just after midnight): Tabeen's answers; one PDF per slot
+
+**Decided (Tabeen)**
+- The fine-tuned model is tested on a **new set of photos**; batch 1 stays in training and in the photo demo pack (decision 67).
+- Claude's choices in decision 66 approved. `lintel-export-test:12b-int4` removed, and the 59 GB of export-test files cleared (scripts and logs kept); the two GGUF test models stay in Ollama.
+- Grouping rule 5, one PDF per slot made on request, downloads for applicant and caseworker (decision 68).
+
+**Done**
+- **Grouping:** non-NOA pages join only when the same kind and "Page N" carries on. Tests include the browser case (T4, then GST/HST notice: two documents now).
+- **One PDF per slot** (`src/lintel/app/pdfs.py`): applicant "Download as one PDF" on each slot card; caseworker "Open all pages as one PDF" on each slot. Checked with P05's three real photos through the running app: three upright Letter-shaped pages, and the PDF is the size of the photos (they go in byte for byte). An NOA and its reassessment come out in one PDF, NOA first, each still with its own check.
+- Tests: 168 Python (4 new), 25 front-end (1 new); type check and build clean.
+
+**For Tabeen to review**
+- Claude's choices in decision 68 (page size, file name, notice page for a damaged file, downloads not audited).
+- Walkthrough list: `grouping.py` (rule 5 changed), `batch.propose_slot()`, `batch.confirm_batch()`, and now `pdfs.slot_notices()`.

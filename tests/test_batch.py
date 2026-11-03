@@ -137,15 +137,27 @@ def test_an_unreadable_photo_stands_alone_without_splitting_the_notice():
     assert documents[0].readable and not documents[1].readable
 
 
-def test_other_documents_group_by_kind_and_never_with_a_notice():
+def test_other_documents_join_only_by_page_number_and_never_with_a_notice():
     pages = [
-        page(0, "other_cra", "not_noa", looks_like="T4 slip", page_in_file=1),
-        page(0, "other_cra", "not_noa", looks_like="T4 slip", page_in_file=2),
+        page(0, "housing_letter", "not_noa", marker=1, page_in_file=1),
+        page(0, "housing_letter", "not_noa", marker=2, page_in_file=2),  # "Page 2 of 2"
         page(1, role="first_page", year=2024),
     ]
     documents = group_pages(pages, [PDF, PHOTO])
     assert sizes(documents) == [2, 1]
-    assert documents[0].looks_like == "T4 slip" and documents[1].is_noa
+    assert documents[0].doc_type == PageType.HOUSING_LETTER and documents[1].is_noa
+
+
+def test_two_other_documents_of_the_same_kind_stay_apart():
+    # Found in the browser: a T4 and a GST/HST notice, photographed one after the other, became
+    # one "other CRA document". Same kind isn't enough; only "Page N" carrying on joins them.
+    pages = [
+        page(0, "other_cra", "not_noa", looks_like="T4 slip"),
+        page(1, "other_cra", "not_noa", looks_like="GST/HST credit notice"),
+        page(2, "other_cra", "not_noa", looks_like="T4 slip"),  # same kind and label, no "Page N"
+        page(3, "pay_stub", "not_noa", marker=2),  # "Page 2", but a different kind
+    ]
+    assert sizes(group_pages(pages, [PHOTO] * 4)) == [1, 1, 1, 1]
 
 
 def test_a_reassessment_page_makes_the_document_a_reassessment():
@@ -828,3 +840,118 @@ def test_batch_photos_lose_their_metadata_too(tmp_path):
     [path] = batch_folder(batch, application, settings.storage_dir).iterdir()
     with Image.open(path) as image:
         assert ExifTags.IFD.GPSInfo not in image.getexif() and "comment" not in image.info
+
+
+# ---------------------------------------------------------------------------
+# One PDF per slot, made on request, to download or open (decision 68)
+# ---------------------------------------------------------------------------
+
+
+class PdfTextVerifier:
+    """Reads "noa 2024" or "reassessment 2024" from a real PDF's text; a photo is an NOA for
+    `photo_year`."""
+
+    name = "pdf-text"
+
+    def __init__(self, photo_year):
+        self.photo_year = photo_year
+
+    def check(self, files):
+        if files[0].suffix == ".pdf":
+            with pymupdf.open(files[0]) as document:
+                words = document[0].get_text().split()
+        else:
+            words = ["noa", str(self.photo_year)]
+        kind = DocumentClass.REASSESSMENT if "reassessment" in words else DocumentClass.NOA
+        return CheckResult(
+            backend=self.name,
+            source=Source.TEXT_LAYER,
+            document_class=kind,
+            tax_year=int(words[-1]),
+            complete=True,
+            readable=True,
+        )
+
+    def describe(self):
+        return {"backend": self.name}
+
+
+def text_pdf(text: str) -> bytes:
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), text)
+    return document.tobytes()
+
+
+def upload_to(client, token, slot_id, *files):
+    return client.post(
+        f"/api/apply/{token}/slots/{slot_id}/upload",
+        files=[("files", (name, data, "application/octet-stream")) for name, data in files],
+    )
+
+
+def pdf_env(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path, verifier=PdfTextVerifier(0))
+    token = new_application(client, agency_id)
+    a_id, a_year = slot_years(client, token)["A"]
+    client.app.state.lintel.fast_verifier.photo_year = a_year
+    return client, factory, settings, token, a_id, a_year
+
+
+def test_the_slot_pdf_holds_the_photos_as_they_are_turned_upright(tmp_path):
+    client, factory, settings, token, a_id, a_year = pdf_env(tmp_path)
+    photos = [("IMG_1.jpg", photo_with_metadata("JPEG")), ("IMG_2.jpg", jpeg(500, 700))]
+    assert upload_to(client, token, a_id, *photos).json()["status"] == "ok"
+
+    response = client.get(f"/api/apply/{token}/slots/{a_id}/pdf")
+    assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="notice-of-assessment-{a_year}.pdf"'
+    )
+    with factory() as db:
+        stored = sorted(db.scalars(select(models.DocumentFile)).all(), key=lambda f: f.page_order)
+        originals = [next(settings.storage_dir.rglob(f.stored_name)).read_bytes() for f in stored]
+
+    with pymupdf.open(stream=response.content) as pdf:
+        assert pdf.page_count == 2
+        assert all(page.rect.height > page.rect.width for page in pdf)  # both upright
+        for page, original in zip(pdf, originals, strict=True):
+            [image] = page.get_images()
+            assert pdf.extract_image(image[0])["image"] == original  # byte for byte
+        assert pdf.metadata["author"] == ""
+        assert pdf.metadata["title"] == f"Notice of Assessment, tax year {a_year}"
+
+
+def test_an_noa_and_its_reassessment_share_one_pdf_but_keep_their_own_checks(tmp_path):
+    client, factory, _, token, a_id, a_year = pdf_env(tmp_path)
+    upload_to(client, token, a_id, ("noa.pdf", text_pdf(f"noa {a_year}")))
+    upload_to(client, token, a_id, ("re.pdf", text_pdf(f"reassessment {a_year}")))
+
+    with pymupdf.open(stream=client.get(f"/api/apply/{token}/slots/{a_id}/pdf").content) as pdf:
+        assert [page.get_text().split() for page in pdf] == [
+            ["noa", str(a_year)],
+            ["reassessment", str(a_year)],
+        ]
+    with factory() as db:  # still two documents, each with its own check
+        documents = db.scalars(select(models.Document)).all()
+        assert [(d.status, len(d.checks)) for d in documents] == [("replaced", 1), ("current", 1)]
+
+
+def test_slot_pdfs_go_only_to_the_applicant_and_their_agency(tmp_path):
+    client, _, settings, token, a_id, a_year = pdf_env(tmp_path)
+    b_id = slot_years(client, token)["B"][0]
+    other = new_application(client, client.get("/api/agencies").json()[0]["id"])
+    upload_to(client, token, a_id, ("noa.pdf", text_pdf(f"noa {a_year}")))
+
+    assert client.get(f"/api/apply/{other}/slots/{a_id}/pdf").status_code == 404
+    assert client.get(f"/api/apply/{token}/slots/{b_id}/pdf").status_code == 404  # empty slot
+
+    url = f"/api/caseworker/slots/{a_id}/pdf"
+    assert client.get(url).status_code == 401  # not signed in
+    client.post("/api/auth/login", json={"username": "riley.alberta", "password": PASSWORD})
+    assert client.get(url).status_code == 404  # another agency: "not found"
+    client.post("/api/auth/logout")
+    client.post("/api/auth/login", json={"username": "casey.ontario", "password": PASSWORD})
+    response = client.get(url)
+    assert response.status_code == 200 and response.headers["content-disposition"].startswith(
+        "inline;"
+    )

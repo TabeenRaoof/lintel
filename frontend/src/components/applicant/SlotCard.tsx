@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ChangeEvent } from 'react'
-import { ApiError, uploadToSlot } from '../../api'
+import { ApiError, slotPdfUrl, uploadToSlot } from '../../api'
 import { applicantYearsText, formatDateTime, plural } from '../../format'
 import type { ApplicantSlot, UploadResult } from '../../types'
 import { Alert } from '../Alert'
@@ -155,7 +155,10 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
             <>
               <p>
                 {result?.status === 'blocked' ? 'Still on file: ' : 'On file: '}
-                uploaded {formatDateTime(onFile.uploaded_at)} ({plural(onFile.files, 'file')}).
+                uploaded {formatDateTime(onFile.uploaded_at)} ({plural(onFile.files, 'file')}).{' '}
+                <a href={slotPdfUrl(token, slot.id)} download>
+                  Download as one PDF
+                </a>
               </p>
               {onFile.status === 'warning' && onFile.messages.length > 0 && (
                 <div className="slot-current-warnings">

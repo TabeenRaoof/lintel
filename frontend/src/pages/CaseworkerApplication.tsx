@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError, getApplicationDetail } from '../api'
+import { ApiError, caseworkerSlotPdfUrl, getApplicationDetail } from '../api'
 import { Alert } from '../components/Alert'
 import { Spinner } from '../components/Spinner'
 import { AuditTable } from '../components/caseworker/AuditTable'
@@ -175,6 +175,15 @@ function SlotSection({ slot, onChanged }: { slot: CaseworkerSlot; onChanged: (me
 
       {slot.reassessment_pair && (
         <p className="flag">NOA and reassessment for the same year: reassessment is current.</p>
+      )}
+
+      {slot.current && (
+        <p>
+          <a href={caseworkerSlotPdfUrl(slot.id)} target="_blank" rel="noopener noreferrer">
+            Open all pages as one PDF
+          </a>
+          {slot.reassessment_pair && <span className="muted"> (the NOA, then the reassessment)</span>}
+        </p>
       )}
 
       {slot.current ? (

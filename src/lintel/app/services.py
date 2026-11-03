@@ -401,6 +401,15 @@ def caseworker_application(
     return application
 
 
+def caseworker_slot(
+    db: Session, caseworker: models.Caseworker, slot_id: int
+) -> models.DocumentSlot:
+    slot = db.get(models.DocumentSlot, slot_id)
+    if slot is None or slot.member.application.agency_id != caseworker.agency_id:
+        raise NotFound("slot")
+    return slot
+
+
 def caseworker_document(
     db: Session, caseworker: models.Caseworker, document_id: int
 ) -> models.Document:

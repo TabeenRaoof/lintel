@@ -23,8 +23,10 @@ A page CONTINUES the previous document only if all of these hold:
      page 1 is still split off by the second-page-1 rule.
   4. A page with no NOA signs joins an NOA document only when its "Page N" carries straight on
      from the document's last page: the "More information" page, which prints no year.
-  5. Pages that aren't NOA pages join each other when they are the same kind (two pages of one
-     T4, one letter...).
+  5. A page that isn't an NOA page joins the one before only when it is the same kind and its
+     "Page N" carries straight on from it (a letter's "Page 2 of 2" after its page 1). Being the
+     same kind isn't enough: a T4 and a GST/HST notice uploaded one after the other are both
+     "other CRA documents", and joining them made one wrong document (decision 68).
 
 A document's type and year come from its pages: a reassessment if any page says so, and the
 year printed on its pages (rule 3 keeps a document to one printed year).
@@ -123,8 +125,13 @@ def continues(document: GroupedDocument, page: PageReading, files: list[BatchFil
             and page.marker == previous.marker + 1
         )
 
-    # Rule 5: the same kind of non-NOA document.
-    return page.doc_type == document.doc_type and page.looks_like == document.looks_like
+    # Rule 5: the same kind of non-NOA document, and "Page N" carries on.
+    return (
+        page.doc_type == document.doc_type
+        and page.marker is not None
+        and previous.marker is not None
+        and page.marker == previous.marker + 1
+    )
 
 
 def group_pages(pages: list[PageReading], files: list[BatchFile]) -> list[GroupedDocument]:

@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from lintel.app import batch as batches
-from lintel.app import models, services
+from lintel.app import models, pdfs, services
 from lintel.app.storage import UploadRejected
 
 
@@ -145,6 +145,24 @@ def build_router(get_db, get_state) -> APIRouter:
             "detected_year": outcome.result.tax_year,
             "document_id": outcome.document.id,
         }
+
+    @router.get("/apply/{token}/slots/{slot_id}/pdf")
+    def slot_pdf(token: str, slot_id: int, request: Request, db: Session = Depends(get_db)):
+        """The slot's documents as one PDF, to download (decision 68)."""
+        application = _application(db, token)
+        try:
+            slot = services.find_slot(application, slot_id)
+        except services.NotFound:
+            raise HTTPException(404, "Not found.") from None
+        data = pdfs.slot_pdf(slot, get_state(request).settings.storage_dir)
+        if data is None:
+            raise HTTPException(404, "Nothing uploaded yet.")
+        disposition = f'attachment; filename="{pdfs.pdf_filename(slot)}"'
+        return Response(
+            data,
+            media_type="application/pdf",
+            headers={"Content-Disposition": disposition, "Cache-Control": "private, no-store"},
+        )
 
     # --- Batch upload (decision 62) ---
 

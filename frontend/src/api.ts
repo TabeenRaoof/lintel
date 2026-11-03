@@ -163,6 +163,11 @@ export function batchThumbnailUrl(token: string, batchId: number, pageIndex: num
   return `/api/apply/${encodeURIComponent(token)}/batch/${batchId}/pages/${pageIndex}/thumbnail`
 }
 
+/** A slot's documents as one PDF, to download (made on request; decision 68). */
+export function slotPdfUrl(token: string, slotId: number): string {
+  return `/api/apply/${encodeURIComponent(token)}/slots/${slotId}/pdf`
+}
+
 // ---------------------------------------------------------------------------
 // Caseworker
 // ---------------------------------------------------------------------------
@@ -216,4 +221,9 @@ export function changeApplicationDate(
 /** Link to one uploaded file (opened in a new tab; the session cookie authorizes it). */
 export function fileUrl(documentId: number, fileId: number): string {
   return `/api/caseworker/documents/${documentId}/files/${fileId}`
+}
+
+/** A slot's documents as one PDF (NOA, then reassessment if both are on file), in a new tab. */
+export function caseworkerSlotPdfUrl(slotId: number): string {
+  return `/api/caseworker/slots/${slotId}/pdf`
 }

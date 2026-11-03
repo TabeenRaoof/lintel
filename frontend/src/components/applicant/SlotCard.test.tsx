@@ -36,6 +36,20 @@ describe('SlotCard', () => {
     expect(screen.getByRole('heading').textContent).toBe('Notice of Assessment for tax year 2024')
   })
 
+  it('offers the documents on file as one PDF to download, and nothing to download before', () => {
+    const onFile: ApplicantSlot = {
+      ...EMPTY_SLOT,
+      document: { uploaded_at: '2026-11-02T20:00:00Z', files: 2, status: 'ok', messages: [] },
+    }
+    const { rerender } = render(<SlotCard token="tok" slot={EMPTY_SLOT} onUploaded={vi.fn()} />)
+    expect(screen.queryByRole('link', { name: 'Download as one PDF' })).toBeNull()
+
+    rerender(<SlotCard token="tok" slot={onFile} onUploaded={vi.fn()} />)
+    const link = screen.getByRole('link', { name: 'Download as one PDF' })
+    expect(link.getAttribute('href')).toBe('/api/apply/tok/slots/11/pdf')
+    expect(link.hasAttribute('download')).toBe(true)
+  })
+
   it('refuses file types the server would refuse, before uploading', async () => {
     const { user } = setup()
 
