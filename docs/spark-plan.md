@@ -2,7 +2,7 @@
 
 Decided by Tabeen on 2026-11-02 (decision 58). Replaces the Build Plan's use of the Spark (large-model evaluation only). The feasibility check at the bottom is Claude's, from the same day.
 
-> **On hold (Nov 3, decision 70).** Session 1 found that students get the Spark's chat and API only: no sudo, no Docker, no new models. Fine-tuning on the Spark can't happen, so the sessions and claims 1 and 3 below don't hold as planned. What replaces them is Tabeen's call ([decisions.md](decisions.md), 70). Answers so far are under "Organizer questions".
+> **On hold (Nov 3, decision 70).** Session 1 found that students get the Spark's chat and API only: no sudo, no Docker, no new models. Fine-tuning on the Spark can't happen, so the sessions and claims 1 and 3 below don't hold as planned. What replaces them is Tabeen's call ([decisions.md](decisions.md), 70). Answers so far are under "Organizer questions". **Tabeen (Nov 3):** the API is the only way, and only on the Spark itself; the Spark comes to the presentation room on Nov 12. Session 2 (Nov 4, 2 hours) measures the API and tries the app on the Spark (decision 71, `spark/s2/`).
 
 ## Context
 

@@ -1,0 +1,212 @@
+"""
+The Spark session 2 kit (decision 70): answers recorded on the Spark are scored on the Mac, the
+kit carries exactly the app's request and no photo metadata, and ask.py talks to the server the
+way the app does (with the key, resumable). No Spark or model needed.
+"""
+
+import hashlib
+import importlib.util
+import io
+import json
+import random
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from lintel.generator.fake_data import make_faker, make_person
+from lintel.generator.noa import NoaSpec, build_noa
+from lintel.generator.stamp import save_pdf
+from lintel.verification.contract import DocumentClass, Issue
+from lintel.verification.decide import verify_document
+from lintel.verification.vlm import (
+    CHAT_SETTINGS,
+    PROMPT,
+    ReplayVisionVerifier,
+    first_page_as_jpeg,
+)
+
+KIT = Path(__file__).parents[1] / "spark" / "s2"
+
+
+def load_module(name: str):
+    sys.path.insert(0, str(KIT))  # ask.py imports common.py from its own folder
+    try:
+        spec = importlib.util.spec_from_file_location(f"s2_{name}", KIT / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path.remove(str(KIT))
+
+
+@pytest.fixture
+def noa_pdf(tmp_path):
+    rng, fake = random.Random(4), make_faker(4)
+    path = tmp_path / "noa.pdf"
+    save_pdf(
+        build_noa(NoaSpec(tax_year=2024, person=make_person(fake, rng), page_count=3), rng), path
+    )
+    return path
+
+
+def write_answers(path: Path, rows: list[dict], model: str = "gemma3:4b") -> Path:
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    path.with_suffix(".meta.json").write_text(json.dumps({"model": model, "machine": "spark"}))
+    return path
+
+
+def test_a_recorded_answer_is_used_for_its_own_page(noa_pdf, tmp_path):
+    jpeg = first_page_as_jpeg([noa_pdf])
+    answer = {"document_class": "noa", "looks_like": None, "tax_year": 2024, "confidence": 0.9}
+    row = {"id": "a", "sha256": hashlib.sha256(jpeg).hexdigest(), "content": json.dumps(answer)}
+    verifier = ReplayVisionVerifier(write_answers(tmp_path / "answers.jsonl", [row]))
+
+    result = verify_document(verifier, [noa_pdf], {2024})
+
+    assert result.backend == "replay:gemma3:4b"
+    assert result.document_class == DocumentClass.NOA
+    assert result.tax_year == 2024
+    assert result.issues == []
+    assert verifier.describe()["recorded"]["machine"] == "spark"
+
+
+def test_a_page_without_an_answer_or_with_an_error_is_a_failed_check(noa_pdf, tmp_path):
+    other = {"id": "b", "sha256": "0" * 64, "content": "{}"}
+    missing = ReplayVisionVerifier(write_answers(tmp_path / "a.jsonl", [other]))
+    assert Issue.CHECK_FAILED in verify_document(missing, [noa_pdf], {2024}).issues
+
+    sha = hashlib.sha256(first_page_as_jpeg([noa_pdf])).hexdigest()
+    failed = {"id": "a", "sha256": sha, "content": None, "error": "HTTP 500: boom"}
+    errored = ReplayVisionVerifier(write_answers(tmp_path / "b.jsonl", [failed]))
+    assert Issue.CHECK_FAILED in verify_document(errored, [noa_pdf], {2024}).issues
+
+
+def manifest_line(item_id: str, files: list[str], dataset: str = "synthetic_positive") -> str:
+    return json.dumps(
+        {
+            "id": item_id,
+            "files": files,
+            "dataset": dataset,
+            "input_type": "photo",
+            "true_class": "noa",
+            "true_year": 2024,
+            "accepted_years": [2024],
+        }
+    )
+
+
+def photo_with_location(path: Path) -> None:
+    image = Image.new("RGB", (300, 400), "white")
+    exif = Image.Exif()
+    exif[0x010F] = "PhoneMaker"  # camera make
+    exif[0x8825] = {2: (49.0, 15.0, 0.0)}  # GPS latitude
+    image.save(path, exif=exif)
+    with Image.open(path) as saved:
+        assert saved.getexif()  # the test photo really has metadata
+
+
+def test_the_kit_carries_the_apps_request_and_no_photo_metadata(tmp_path, monkeypatch):
+    make_kit = load_module("make_kit")
+    monkeypatch.setattr(make_kit, "add_app", lambda out: None)  # needs the built front end
+    source = tmp_path / "set"
+    source.mkdir()
+    photo_with_location(source / "p1.jpg")
+    (source / "manifest.jsonl").write_text(manifest_line("print-P01", ["p1.jpg"]) + "\n")
+    out = tmp_path / "kit"
+
+    assert make_kit.build({"print": source / "manifest.jsonl"}, out) == 1
+
+    [row] = [
+        json.loads(line) for line in (out / "check" / "requests.jsonl").read_text().splitlines()
+    ]
+    jpeg = (out / "check" / row["image"]).read_bytes()
+    assert row["sha256"] == hashlib.sha256(jpeg).hexdigest()
+    assert (row["true_class"], row["true_year"], row["set"]) == ("noa", 2024, "print")
+    with Image.open(io.BytesIO(jpeg)) as sent:
+        assert not sent.getexif()  # no camera, no location
+    request = json.loads((out / "check" / "request.json").read_text())
+    assert request == json.loads(json.dumps({"prompt": PROMPT, **CHAT_SETTINGS}))
+
+
+def test_the_kit_refuses_real_documents(tmp_path, monkeypatch):
+    make_kit = load_module("make_kit")
+    monkeypatch.setattr(make_kit, "add_app", lambda out: None)
+    (tmp_path / "manifest.jsonl").write_text(manifest_line("r1", ["x.jpg"], "real") + "\n")
+    with pytest.raises(ValueError, match="guardrail 3"):
+        make_kit.build({"real": tmp_path / "manifest.jsonl"}, tmp_path / "kit")
+
+
+class FakeOllama(BaseHTTPRequestHandler):
+    """Answers /api/chat like Ollama; records each request's key and model."""
+
+    seen: list = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeOllama.seen.append((self.headers.get("Authorization"), body["model"], body["format"]))
+        answer = {"document_class": "noa", "looks_like": None, "tax_year": 2024, "confidence": 1}
+        self._send({"message": {"content": json.dumps(answer)}, "eval_count": 30})
+
+    def do_GET(self):
+        self._send({"version": "0.0.1", "models": [{"name": "gemma3:4b", "details": {}}]})
+
+    def _send(self, data: dict) -> None:
+        payload = json.dumps(data).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_ask_sends_the_key_and_the_apps_schema_and_resumes(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "check"
+    (folder / "images").mkdir(parents=True)
+    rows = []
+    for index in range(3):
+        buffer = io.BytesIO()
+        Image.new("RGB", (20, 20), (index, 0, 0)).save(buffer, format="JPEG")
+        (folder / "images" / f"{index}.jpg").write_bytes(buffer.getvalue())
+        sha = hashlib.sha256(buffer.getvalue()).hexdigest()
+        rows.append(
+            {
+                "id": f"d{index}",
+                "set": "test",
+                "image": f"images/{index}.jpg",
+                "sha256": sha,
+                "true_class": "noa",
+                "true_year": 2024,
+                "true_readable": True,
+            }
+        )
+    (folder / "requests.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    (folder / "request.json").write_text(json.dumps({"prompt": PROMPT, **CHAT_SETTINGS}))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    ask = load_module("ask")
+    FakeOllama.seen = []
+    try:
+        args = ["--model", "gemma3:4b", "--url", url, "--set", str(folder)]
+        ask.main([*args, "--out-dir", str(tmp_path / "results")])
+        ask.main([*args, "--out-dir", str(tmp_path / "results")])  # nothing left to ask
+    finally:
+        server.shutdown()
+
+    assert len(FakeOllama.seen) == 3
+    assert {seen[0] for seen in FakeOllama.seen} == {"Bearer test-key"}
+    assert FakeOllama.seen[0][2] == CHAT_SETTINGS["format"]
+    answers = (tmp_path / "results" / "answers-gemma3_4b.jsonl").read_text().splitlines()
+    assert len(answers) == 3
+    assert "test-key" not in "".join(answers)
+    meta = (tmp_path / "results" / "answers-gemma3_4b.meta.json").read_text()
+    assert "test-key" not in meta
+    assert "type right 3/3, year right on notices 3/3" in capsys.readouterr().out

@@ -37,6 +37,10 @@ class Settings:
     max_files_per_batch: int = 20
     batch_keep_days: int = 7  # an unconfirmed batch is deleted after this (decision 66)
     ollama_url: str | None = field(default_factory=lambda: os.environ.get("OLLAMA_URL"))
+    # Only for a server that wants one, like the Spark's Open WebUI (never commit a real key).
+    ollama_api_key: str | None = field(
+        default_factory=lambda: os.environ.get("OLLAMA_API_KEY") or None
+    )
 
 
 def get_settings() -> Settings:

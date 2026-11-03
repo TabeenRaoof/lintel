@@ -206,3 +206,23 @@ The slot took place on Nov 3, not Nov 4. Tabeen ran the kit; Claude helped over 
 - The organizer brings the Spark to the presentation room on Nov 12, and it can be used there.
 - Next slot: Nov 4, 2 hours.
 
+## 2026-11-03 (afternoon): Spark session 2 kit, the API
+
+**Found (Tabeen, on the Spark):** the API key works, and Open WebUI passes Ollama's own API through at `/ollama` (the model list came back). Python can make virtual environments and pip is there. No Tesseract and no Node.
+
+**Done**
+- App: an optional `OLLAMA_API_KEY`, sent as a Bearer header only when set (`vlm.ollama_client`), for the upload check, the page sorting and the evaluation. The request settings now live in one place (`vlm.CHAT_SETTINGS`), so the kit sends exactly what the app sends.
+- `replay:<answers.jsonl>` evaluation backend (`ReplayVisionVerifier`): answers recorded on the Spark, matched to each page by the SHA-256 of the JPEG sent, scored on the Mac like every other model.
+- `spark/s2/`: RUNBOOK.md (2 hours), `load.py` and `ask.py` (standard library only), `score.py` (Mac), `setup_app.sh`, `run_app.sh`, `make_kit.py` (616 pages, the app, its pinned packages, both demo packs: 168 MB).
+- Tested on the Mac against its own Ollama: `ask.py` on 40 pages, then `score.py` (every page matched its answer, 0 failed checks); `load.py`; the app started from the kit's folder layout with a key set (the key wasn't written anywhere). 5 new tests (177 Python).
+- **Found while testing:** Ollama answers a page it saw recently several times faster (Gemma 4 E4B on the Mac: 0.5 s against 1.8 s one at a time), which would flatter a speed test. `load.py` now picks pages at random each run and runs before `ask.py`.
+- Mac baseline, Gemma 4 E4B, 12 pages per level (a small first look): one at a time 1.8 s a page, about 38 pages a minute; four at once also about 37 pages a minute, each page waiting 6.7 s. The Mac doesn't answer more pages a minute when several arrive at once.
+
+**Not done (the Mac's internet slowed to a few KB/s)**
+- `gemma3:4b` on the Mac (the same model as on the Spark), for the comparison: download stalled at 2.5 of 3.3 GB.
+- Checking that every pinned package has a Linux ARM build: stalled; `setup_app.sh` will show it on the Spark otherwise.
+
+**For Tabeen**
+- Claude's choices in decision 71.
+- Upload `data/spark-s2/lintel-s2.zip` to Google Drive for the session.
+

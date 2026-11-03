@@ -85,7 +85,10 @@ def create_app(
     app.state.lintel = AppState(
         settings,
         fast_verifier or make_verifier(settings.fast_backend),
-        page_classifier or make_page_classifier(settings.batch_backend, settings.ollama_url),
+        page_classifier
+        or make_page_classifier(
+            settings.batch_backend, settings.ollama_url, settings.ollama_api_key
+        ),
     )
     app.add_middleware(
         SessionMiddleware,

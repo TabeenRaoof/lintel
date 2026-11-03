@@ -9,12 +9,14 @@ import random
 import httpx
 import pytest
 
+from lintel.evaluation.backends import make_verifier
 from lintel.generator.fake_data import make_faker, make_person
 from lintel.generator.noa import NoaSpec, build_noa
 from lintel.generator.stamp import save_pdf
 from lintel.verification.contract import DocumentClass, Issue, Source
 from lintel.verification.decide import verify_document
-from lintel.verification.vlm import VisionVerifier
+from lintel.verification.pages import make_page_classifier
+from lintel.verification.vlm import VisionVerifier, ollama_client
 
 
 def fake_ollama(answer: dict | str, seen: list):
@@ -129,3 +131,17 @@ def test_describe_survives_an_unreachable_server():
     client = httpx.Client(transport=httpx.MockTransport(down))
     info = VisionVerifier("m", client=client).describe()
     assert "server_error" in info
+
+
+def test_the_key_is_sent_only_when_set(monkeypatch):
+    """The Spark's Open WebUI wants a key (OLLAMA_API_KEY); a local Ollama gets none."""
+    assert ollama_client("k1").headers["Authorization"] == "Bearer k1"
+    assert "Authorization" not in ollama_client(None).headers
+    assert "Authorization" not in ollama_client("").headers
+
+    monkeypatch.setenv("OLLAMA_API_KEY", "k2")
+    assert make_verifier("vlm:m").client.headers["Authorization"] == "Bearer k2"
+    classifier = make_page_classifier("vlm:m", None, "k3")
+    assert classifier.client.headers["Authorization"] == "Bearer k3"
+    monkeypatch.setenv("OLLAMA_API_KEY", "")
+    assert "Authorization" not in make_verifier("vlm:m").client.headers

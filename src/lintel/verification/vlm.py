@@ -12,10 +12,13 @@ The answer is forced into a JSON shape with Ollama's structured outputs (the `fo
 a JSON schema), then validated with pydantic. A malformed answer raises an error, which
 verify_document() turns into a caseworker flag (check_failed), never a crash.
 
-Privacy (guardrail 5): requests go only to OLLAMA_URL, a server we run ourselves.
+Privacy (guardrail 5): requests go only to OLLAMA_URL, a server we run ourselves or the agency's
+own machine on site. The Spark's Open WebUI passes Ollama's API through at <address>/ollama and
+wants a key (OLLAMA_API_KEY), sent only when set.
 """
 
 import base64
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -67,6 +70,19 @@ ANSWER_SCHEMA = {
     "required": ["document_class", "looks_like", "tax_year", "confidence"],
 }
 
+# Everything in the request besides the model and the page. Shared with the Spark kit
+# (spark/s2/make_kit.py), so the Spark is asked exactly what the app asks.
+CHAT_SETTINGS = {
+    "format": ANSWER_SCHEMA,
+    # No reasoning before the answer: it would slow every check, and a thinking model could use
+    # up num_predict before writing the JSON. Ignored by models that can't think (checked on
+    # qwen2.5vl:7b).
+    "think": False,
+    "stream": False,
+    "options": {"temperature": 0, "num_predict": 120},
+    "keep_alive": "15m",
+}
+
 
 def first_page_as_jpeg(files: list[Path], max_side: int = IMAGE_MAX_SIDE) -> bytes:
     """Page 1 of the upload as a JPEG, resized so its longest side is at most `max_side`."""
@@ -94,6 +110,12 @@ def encode_jpeg(image: Image.Image, max_side: int = IMAGE_MAX_SIDE) -> bytes:
     return buffer.getvalue()
 
 
+def ollama_client(api_key: str | None = None) -> httpx.Client:
+    """The HTTP client for the Ollama server, with the key when there is one (never logged)."""
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    return httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS, headers=headers)
+
+
 class VisionVerifier:
     def __init__(
         self,
@@ -102,13 +124,14 @@ class VisionVerifier:
         rules: RulesVerifier | None = None,
         client: httpx.Client | None = None,
         image_max_side: int = IMAGE_MAX_SIDE,
+        api_key: str | None = None,
     ):
         self.model = model
         self.name = f"vlm:{model}"
         self.base_url = (ollama_url or DEFAULT_OLLAMA_URL).rstrip("/")
         self.rules = rules or RulesVerifier()
         # A client can be passed in (tests use a fake server); otherwise make a real one.
-        self.client = client or httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS)
+        self.client = client or ollama_client(api_key)
         self.image_max_side = image_max_side
 
     # --- talking to the model ---
@@ -125,14 +148,7 @@ class VisionVerifier:
                         "images": [base64.b64encode(jpeg).decode("ascii")],
                     }
                 ],
-                "format": ANSWER_SCHEMA,
-                # No reasoning before the answer: it would slow every check, and a thinking model
-                # could use up num_predict before writing the JSON. Ignored by models that
-                # can't think (checked on qwen2.5vl:7b).
-                "think": False,
-                "stream": False,
-                "options": {"temperature": 0, "num_predict": 120},
-                "keep_alive": "15m",
+                **CHAT_SETTINGS,
             },
         )
         response.raise_for_status()
@@ -182,3 +198,39 @@ class VisionVerifier:
         except (httpx.HTTPError, ValueError) as exc:
             info["server_error"] = f"{type(exc).__name__}: {exc}"
         return info
+
+
+class ReplayVisionVerifier(VisionVerifier):
+    """
+    The vision check with answers recorded earlier on another machine: the Spark, whose model
+    answers only on the Spark itself (spark/s2/ask.py). The rules part runs here as usual, so the
+    result is scored by the normal evaluation, comparable with every other model.
+
+    Each answer is matched to its page by the SHA-256 of the exact JPEG that was sent, so it can
+    never land on the wrong page. A page with no answer, or a recorded error, raises, which
+    verify_document() turns into check_failed, as a live failure would.
+    """
+
+    def __init__(self, answers_path: Path, rules: RulesVerifier | None = None):
+        lines = answers_path.read_text(encoding="utf-8").splitlines()
+        self.answers = {row["sha256"]: row for row in map(json.loads, filter(str.strip, lines))}
+        meta_path = answers_path.with_suffix(".meta.json")
+        self.meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
+        super().__init__(model=self.meta.get("model", "recorded"), rules=rules)
+        self.name = f"replay:{self.model}"
+
+    def ask_model(self, jpeg: bytes) -> ModelAnswer:
+        row = self.answers.get(hashlib.sha256(jpeg).hexdigest())
+        if row is None:
+            raise LookupError("No recorded answer for this page.")
+        if row.get("error"):
+            raise RuntimeError(f"Recorded error: {row['error']}")
+        return ModelAnswer(**json.loads(row["content"]))
+
+    def describe(self) -> dict:
+        return {
+            "backend": self.name,
+            "model": self.model,
+            "image_max_side": self.image_max_side,
+            "recorded": self.meta,
+        }

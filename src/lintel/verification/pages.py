@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field
 
 from lintel.verification import ocr, rules
 from lintel.verification.text_layer import MAX_PAGES, MIN_WORDS_FOR_TEXT_LAYER, read_pdf_pages
-from lintel.verification.vlm import DEFAULT_OLLAMA_URL, IMAGE_MAX_SIDE, encode_jpeg
+from lintel.verification.vlm import DEFAULT_OLLAMA_URL, IMAGE_MAX_SIDE, encode_jpeg, ollama_client
 
 
 class PageType(StrEnum):
@@ -240,11 +240,12 @@ class VisionPageClassifier:
         ollama_url: str | None = None,
         client: httpx.Client | None = None,
         image_max_side: int = IMAGE_MAX_SIDE,
+        api_key: str | None = None,
     ):
         self.model = model
         self.name = f"vlm:{model}"
         self.base_url = (ollama_url or DEFAULT_OLLAMA_URL).rstrip("/")
-        self.client = client or httpx.Client(timeout=180)
+        self.client = client or ollama_client(api_key)
         self.image_max_side = image_max_side
 
     def ask_model(self, jpeg: bytes) -> PageLabels:
@@ -290,10 +291,12 @@ class VisionPageClassifier:
         return {"page_classifier": self.name, "image_max_side": self.image_max_side}
 
 
-def make_page_classifier(name: str, ollama_url: str | None = None):
+def make_page_classifier(name: str, ollama_url: str | None = None, api_key: str | None = None):
     """'rules' or 'vlm:<ollama model>' (BATCH_BACKEND)."""
     if name == "rules":
         return RulesPageClassifier()
     if name.startswith("vlm:"):
-        return VisionPageClassifier(model=name.removeprefix("vlm:"), ollama_url=ollama_url)
+        return VisionPageClassifier(
+            model=name.removeprefix("vlm:"), ollama_url=ollama_url, api_key=api_key
+        )
     raise ValueError(f"Unknown page classifier {name!r}: use 'rules' or 'vlm:<model>'.")
