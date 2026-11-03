@@ -169,3 +169,18 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 **For Tabeen to review**
 - Claude's choices in decision 68 (page size, file name, notice page for a damaged file, downloads not audited).
 - Walkthrough list: `grouping.py` (rule 5 changed), `batch.propose_slot()`, `batch.confirm_batch()`, and now `pdfs.slot_notices()`.
+
+## 2026-11-03: Spark session 1 kit
+
+**Decided**
+- When the Spark is needed: S1 Nov 4 (booked, 90 minutes), S2 Nov 6–7 (12B), S3 Nov 7–8 (31B), S4 Nov 9 (buffer); evaluation Nov 9–10, write-up Nov 10–11. S1 gates the dataset sizes and success bars.
+- S1 in 90 minutes (decision 69): only the 12B smoke test and the 31B 16-bit memory and speed test; export and concurrency move to S2.
+
+**Done**
+- `spark/s1/`: RUNBOOK.md (minute by minute, with fallbacks), `check.sh`, `download.sh` (parallel, resumable, plain curl), `ready.sh`, `install.sh` (inside NVIDIA's PyTorch container, keeping its PyTorch), `train_smoke.py` (writes `result.json` as it goes, so a crash leaves a record), `make_kit.py` (the USB folder: scripts plus 50 synthetic dev pages with generator labels, 5.7 MB).
+- Checked: both model repos are open (Apache 2.0, no token); `transformers` 5.17.0, the newest Unsloth allows, has both Gemma 4 architectures; the download and ready scripts work (tested on a tiny public repo, including a resumed download). Tests: 3 new (171 Python).
+- Not testable on the Mac: anything that needs Unsloth and the GPU. Tabeen can paste errors into the chat during the slot.
+
+**Open**
+- Tabeen: copy `data/spark-s1/lintel-s1/` to a USB stick; the organizer questions in the runbook.
+

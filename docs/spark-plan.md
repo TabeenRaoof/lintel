@@ -46,7 +46,8 @@ Draft spec: [dataset-v2-spec.md](dataset-v2-spec.md). Rules from the plan:
 ## Spark sessions
 
 - **S1:** setup, Unsloth smoke test (50 examples), export test, vLLM throughput at 1, 4, 8 and 16 concurrent requests. Model weights download on the Spark itself (decision 64). The fine-tuned model is merged and converted on the Spark with llama.cpp (build it there; same converter steps as the Mac test below) and comes back as a `Q4_K_M` GGUF (about 7.4 GB for the 12B) with its vision file (175 MB) and the LoRA adapter (decision 65). Convert the base model there too, with the same commit, for the fair comparison.
-- **S2–S3:** fine-tune 12B and 31B.
+- **S1 as booked (Nov 4, 90 minutes; decision 69):** setup, downloads, the 12B smoke test and the 31B 16-bit memory and speed test only. Kit and runbook: `spark/s1/` (`uv run python spark/s1/make_kit.py`). The export test and the concurrency benchmark move to S2.
+- **S2–S3:** fine-tune 12B and 31B. Planned dates: S2 Nov 6–7, S3 Nov 7–8, S4 Nov 9.
 - **S4:** buffer or a second run.
 - Debug the scripts on the Mac first (mlx-tune; note the API gaps).
 

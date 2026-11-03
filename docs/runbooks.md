@@ -55,6 +55,8 @@ A run that stops halfway resumes where it left off if you rerun the same command
 
 ## 2. DGX Spark: session 1 (T11)
 
+**Replaced by Spark plan v2:** the session-1 runbook is now [spark/s1/RUNBOOK.md](../spark/s1/RUNBOOK.md) (decision 69). The steps below are the old plan (large-model evaluation only), kept for the record.
+
 **Before the slot:** ask the organizers the questions in the Build Plan (sudo, preinstalled Ollama or Docker, whether models persist between slots, back-to-back slots, jobs outliving a slot, network access from a laptop).
 
 **Never put real NOAs on the Spark** (guardrail 3). Only `data/test` (synthetic) goes there.
