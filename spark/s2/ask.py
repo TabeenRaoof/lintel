@@ -19,6 +19,7 @@ import hashlib
 import json
 import platform
 import statistics
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -66,6 +67,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--set", default=str(HERE / "check"))
     parser.add_argument("--out-dir", default=str(HERE / "results"))
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # progress shows in a log file as it happens
 
     settings, pages = load_set(Path(args.set))
     pages = pages[: args.limit] if args.limit else pages

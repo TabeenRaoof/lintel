@@ -218,9 +218,10 @@ The slot took place on Nov 3, not Nov 4. Tabeen ran the kit; Claude helped over 
 - **Found while testing:** Ollama answers a page it saw recently several times faster (Gemma 4 E4B on the Mac: 0.5 s against 1.8 s one at a time), which would flatter a speed test. `load.py` now picks pages at random each run and runs before `ask.py`.
 - Mac baseline, Gemma 4 E4B, 12 pages per level (a small first look): one at a time 1.8 s a page, about 38 pages a minute; four at once also about 37 pages a minute, each page waiting 6.7 s. The Mac doesn't answer more pages a minute when several arrive at once.
 
-**Not done (the Mac's internet slowed to a few KB/s)**
-- `gemma3:4b` on the Mac (the same model as on the Spark), for the comparison: download stalled at 2.5 of 3.3 GB.
-- Checking that every pinned package has a Linux ARM build: stalled; `setup_app.sh` will show it on the Spark otherwise.
+**Later the same afternoon (better Wi-Fi)**
+- Every pinned package (52) has a Linux ARM build for Python 3.12 (`pip download` for the Spark's platform).
+- `gemma3:4b` on the Mac, the same model as on the Spark: clearly weaker than Gemma 4 12B, mostly on look-alikes; 32 of its 39 misses are tax years before 1990 on letters, which the app rejects as malformed (results.md). Speed: about 26 pages a minute whether 1 or 16 requests arrive at once.
+- `ask.py` and `load.py` now show progress in a log file as it happens (Python held the lines back until the end).
 
 **For Tabeen**
 - Claude's choices in decision 71.

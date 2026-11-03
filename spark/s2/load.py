@@ -22,6 +22,7 @@ import json
 import platform
 import random
 import statistics
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -60,6 +61,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out-dir", default=str(HERE / "results"))
     parser.add_argument("--seed", type=int, help="which pages (default: different every run)")
     args = parser.parse_args(argv)
+    sys.stdout.reconfigure(line_buffering=True)  # progress shows in a log file as it happens
 
     settings, rows = load_set(Path(args.set))
     seed = args.seed if args.seed is not None else int(time.time())

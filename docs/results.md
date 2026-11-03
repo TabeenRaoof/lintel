@@ -147,6 +147,31 @@ Eleven NOAs are far too few for a rate; these numbers show a direction, and it i
 - **Decision 55, with real data:** on P06, P07 and P08 the OCR found no NOA page at all, and Gemma rightly passed all three. Option A (warn when plain code finds no NOA page) would have wrongly warned all three.
 - **This batch is now used for fixing** (decision 57): it is no longer an honest test. A second batch, from a new pack, is the honest test after the fixes.
 
+## gemma3:4b, the Spark's only image model, measured on the Mac first (Nov 3)
+
+The Spark offers one model that reads images, `gemma3:4b` (decision 70). The same model from the Ollama library (Q4_K_M) ran on the Mac through the session 2 kit (`spark/s2/ask.py`, then `score.py`): the same test set, the app's prompt and settings, the same rules part.
+
+| Checker | False rejections | Misses | Year errors |
+| --- | --- | --- | --- |
+| gemma4:12b-it-q4_K_M (above) | 2/283 (≤ 2.2%) | 0/317 (≤ 0.9%) | 9/355 (≤ 4.4%) |
+| gemma3:4b | 3/283 (≤ 2.7%) | **39/317 (≤ 15.8%)** | 10/355 (≤ 4.7%) |
+
+- **32 of the 39 misses are failed checks.** On letters and invoices the model wrote a tax year before 1990 (1985, for example), which the app rejects as a malformed answer (it accepts 1990 to 2099). A failed check goes to the caseworker, not to the applicant as a warning, so it counts as a miss. Gemma 4 never did this. **For Tabeen:** the year could be ignored when the model says the page isn't a notice. That changes core logic, so it isn't done.
+- **The other 7 are wrong documents let through,** all called NOAs: 5 of the 10 housing-office letters asking for an NOA, and 2 GST/HST "Notice of assessment" look-alikes.
+- **Printed photos (batch 1):** 3 of 11 NOAs wrongly warned (the same as Gemma 4 12B), the GST/HST look-alike (P16) let through, 1 year error.
+- So `gemma3:4b` is clearly weaker than Gemma 4 12B, mostly on look-alikes.
+
+**Speed with several users on the Mac** (`spark/s2/load.py`, gemma3:4b, Ollama 0.40.13 with its default settings, different pages for every request):
+
+| Requests at once | Pages per minute | Seconds per page, median / 95th percentile |
+| --- | --- | --- |
+| 1 | 25.8 | 2.3 / 2.4 |
+| 4 | 25.8 | 9.3 / 9.4 |
+| 8 | 25.7 | 18.7 / 18.8 |
+| 16 | 22.4 | 41.5 / 45.6 |
+
+The Mac answers one page at a time: more users means a longer wait, not more pages. The Spark's numbers come from session 2 (decision 71).
+
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 
 The base 12B weights went through each way a fine-tuned model could come back from the Spark, and were checked on the first 20 dev items against the official Ollama tag (details: [spark-plan.md](spark-plan.md), "Export test"; decision 65).
