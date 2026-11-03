@@ -198,3 +198,11 @@ The slot took place on Nov 3, not Nov 4. Tabeen ran the kit; Claude helped over 
 **Open (decision 70)**
 - Tabeen: what replaces the fine-tuning step, and how the project uses the Spark at all. The Spark plan says the judges score Spark use; ask the organizer how they expect it when students only get the chat and API.
 - Organizer: can the API be reached from a laptop, are API keys offered, and is the Spark available during the Nov 12 presentation.
+
+**Later the same day (Tabeen)**
+- Using the Spark means using its API; that's the only way.
+- No remote access: the API answers only on the Spark itself, so anything that calls it runs there.
+- Tabeen created an API key (kept by Tabeen; never in the repo or the chat).
+- The organizer brings the Spark to the presentation room on Nov 12, and it can be used there.
+- Next slot: Nov 4, 2 hours.
+
