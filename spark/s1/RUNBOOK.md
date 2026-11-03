@@ -17,8 +17,10 @@ On the Mac: `uv run python spark/s1/make_kit.py`, then copy `data/spark-s1/linte
 
 ## 0:00 to 0:10: check, start the downloads
 
+Open a terminal on the Spark. The USB stick shows up under `/media/$USER/`: `ls /media/$USER/` prints its name; use that name in place of `<usb>` below. (Connecting from your laptop over SSH instead? Copy the folder with `scp -r data/spark-s1/lintel-s1 <user>@<spark-address>:~/` from the repo on the Mac, and start `tmux` first on the Spark, so a dropped connection doesn't stop a run; `tmux attach` gets you back.)
+
 ```bash
-cp -r /media/$USER/<usb>/lintel-s1 ~/lintel-s1     # wherever the stick mounts
+cp -r /media/$USER/<usb>/lintel-s1 ~/lintel-s1
 cd ~/lintel-s1
 ./check.sh                                        # GPU, disk, Docker, network speed
 nohup ./download.sh > results/download.log 2>&1 &  # 12B (24 GB) and 31B (63 GB), in the background
@@ -49,7 +51,7 @@ Wait until `./ready.sh` says the 12B is COMPLETE (it works inside the container 
 python train_smoke.py --model models/gemma-4-12B-it --steps 30 --out results/12b --save-adapter
 ```
 
-About 5 to 10 minutes. It prints a summary at the end; everything is also in `results/12b/result.json`, even if it crashes.
+About 5 to 10 minutes. It prints a summary at the end; everything is also in `results/12b/result.json`, even if it crashes. To send Claude the numbers: `cat results/12b/result.json` and paste it into the chat (it holds no personal data).
 
 - **Works:** note `seconds_per_example` and `peak_memory_gb`. Go on.
 - **Fails:** copy the error to Claude. If it says the model or architecture isn't supported, the fallback is Gemma 4 E4B (decision 60): `nohup ./download.sh google/gemma-4-E4B-it > results/download-e4b.log 2>&1 &` (16 GB), then the same command with `--model models/gemma-4-E4B-it --out results/e4b`, if time allows. Either way, go on to the 31B.
