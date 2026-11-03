@@ -10,12 +10,21 @@ Batch upload for one adult (decision 62).
      the same path as a single upload: the same check, warnings, audit trail and caseworker view.
      The page labels only ever propose; they never accept anything.
 
+What a batch keeps (decision 66):
+  - At confirmation the batch's own files are deleted. The documents put in a slot were copied
+    there by upload_document(); the ones marked "Don't use" are gone, with an audit row only.
+  - A batch nobody confirms is deleted after 7 days (Settings.batch_keep_days): when the app
+    starts, every hour while it runs, and whenever the applicant opens it again.
+  In both cases the batch row keeps only its outline (status, dates, classifier): the file
+  names, page labels and document list are cleared.
+
 The parts worth reading closely (Walkthrough): propose_slot() and confirm_batch().
 """
 
 import io
+import shutil
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pymupdf
@@ -150,7 +159,7 @@ def create_batch(
     db.add(batch)
     db.flush()
 
-    folder = storage_dir / str(application.agency_id) / str(application.id) / f"batch-{batch.id}"
+    folder = batch_folder(batch, application, storage_dir)
     stored = store_files(contents, folder, max_bytes=max_bytes, max_files=max_files)
     files = [BatchFile(item.path, item.content_type == "application/pdf") for item in stored]
 
@@ -258,7 +267,15 @@ def batch_view(batch: models.UploadBatch, application: models.Application) -> di
 # ---------------------------------------------------------------------------
 
 
-def get_batch(db: Session, application: models.Application, batch_id: int) -> models.UploadBatch:
+def get_batch(
+    db: Session,
+    application: models.Application,
+    batch_id: int,
+    storage_dir: Path,
+    keep_days: int,
+) -> models.UploadBatch:
+    """This application's batch. One left unconfirmed past `keep_days` is deleted first, even if
+    the hourly clean-up hasn't reached it yet."""
     batch = db.scalar(
         select(models.UploadBatch).where(
             models.UploadBatch.id == batch_id,
@@ -267,12 +284,31 @@ def get_batch(db: Session, application: models.Application, batch_id: int) -> mo
     )
     if batch is None:
         raise NotFound()
+    too_old = _created(batch) < datetime.now(UTC) - timedelta(days=keep_days)
+    if batch.status == "proposed" and too_old:
+        folder = expire_batch(db, batch, storage_dir, keep_days)
+        db.commit()
+        shutil.rmtree(folder, ignore_errors=True)
     return batch
 
 
+def batch_folder(batch: models.UploadBatch, application, storage_dir: Path) -> Path:
+    return storage_dir / str(application.agency_id) / str(application.id) / f"batch-{batch.id}"
+
+
 def _file_path(batch: models.UploadBatch, application, storage_dir: Path, file_index: int) -> Path:
-    folder = storage_dir / str(application.agency_id) / str(application.id) / f"batch-{batch.id}"
-    return folder / batch.files[file_index]["stored_name"]
+    return batch_folder(batch, application, storage_dir) / batch.files[file_index]["stored_name"]
+
+
+def _created(batch: models.UploadBatch) -> datetime:
+    # SQLite returns stored times without a zone; we only ever store UTC (models.iso_utc).
+    created = batch.created_at
+    return created if created.tzinfo else created.replace(tzinfo=UTC)
+
+
+def _clear(batch: models.UploadBatch) -> None:
+    """The row keeps its outline only: no file names, page labels or documents."""
+    batch.files, batch.pages, batch.documents = [], [], []
 
 
 def document_contents(
@@ -309,6 +345,7 @@ def confirm_batch(
     max_bytes: int,
     max_files: int,
     queue_thorough: bool,
+    keep_days: int,
 ) -> list[dict]:
     """
     Upload each document the applicant put in a slot, through upload_document().
@@ -317,9 +354,15 @@ def confirm_batch(
       - A slot must be one of this adult's slots.
       - Order: slot A before B; within a slot an NOA before a reassessment, so a reassessment
         ends up current and the pair is flagged, as with single uploads.
-      - The audit row records which proposals the applicant changed.
+      - The audit row records what each document was, the proposed slot and the chosen one.
+      - Then the batch's files are deleted (see the top of this file), with a second audit row.
     """
-    batch = get_batch(db, application, batch_id)
+    batch = get_batch(db, application, batch_id, storage_dir, keep_days)
+    if batch.status == "expired":
+        raise InvalidRequest(
+            f"These files were deleted after {keep_days} days because they weren't added to "
+            "your application. Please upload them again."
+        )
     if batch.status != "proposed":
         raise InvalidRequest("These documents have already been added to your application.")
     if set(assignments) != set(range(len(batch.documents))):
@@ -363,8 +406,6 @@ def confirm_batch(
         )
 
     letters = {slot_id: slot.slot for slot_id, slot in slots.items()}
-    batch.status = "confirmed"
-    batch.confirmed_at = datetime.now(UTC)
     services.audit(
         db,
         agency_id=application.agency_id,
@@ -373,11 +414,88 @@ def confirm_batch(
         action="batch_confirmed",
         target_type="upload_batch",
         target_id=batch.id,
-        before={str(i): letters.get(d["proposed_slot_id"]) for i, d in enumerate(batch.documents)},
+        # Labels only (type, year, page count), never file names or contents.
+        before={
+            str(i): {
+                "type": d["doc_type"],
+                "tax_year": d["tax_year"],
+                "pages": len(d["pages"]),
+                "slot": letters.get(d["proposed_slot_id"]),
+            }
+            for i, d in enumerate(batch.documents)
+        },
         after={str(i): letters.get(slot_id) for i, slot_id in sorted(assignments.items())},
     )
+    services.audit(
+        db,
+        agency_id=application.agency_id,
+        application_id=application.id,
+        actor="applicant",
+        action="batch_files_deleted",
+        target_type="upload_batch",
+        target_id=batch.id,
+        after={
+            "files": len(batch.files),
+            "pages": len(batch.pages),
+            "not_used": [i for i, slot_id in sorted(assignments.items()) if slot_id is None],
+        },
+    )
+    folder = batch_folder(batch, application, storage_dir)
+    batch.status = "confirmed"
+    batch.confirmed_at = datetime.now(UTC)
+    _clear(batch)
     db.commit()
+    shutil.rmtree(folder, ignore_errors=True)  # after the commit, so a failed commit keeps them
     return results
+
+
+# ---------------------------------------------------------------------------
+# Batches nobody confirmed are deleted after 7 days
+# ---------------------------------------------------------------------------
+
+
+def expire_batch(db: Session, batch: models.UploadBatch, storage_dir: Path, keep_days: int) -> Path:
+    """Mark one unconfirmed batch expired and clear its row, with an audit row. Returns its
+    folder; the caller deletes it after committing."""
+    folder = batch_folder(batch, batch.application, storage_dir)
+    services.audit(
+        db,
+        agency_id=batch.application.agency_id,
+        application_id=batch.application_id,
+        actor="system",
+        action="batch_expired",
+        target_type="upload_batch",
+        target_id=batch.id,
+        after={
+            "files": len(batch.files),
+            "pages": len(batch.pages),
+            "documents": len(batch.documents),
+            "keep_days": keep_days,
+        },
+    )
+    batch.status = "expired"
+    _clear(batch)
+    return folder
+
+
+def purge_expired_batches(
+    db: Session, storage_dir: Path, keep_days: int, now: datetime | None = None
+) -> int:
+    """
+    A system job, across all agencies (nothing is returned to anyone): delete every batch left
+    unconfirmed for more than `keep_days`. Returns how many. Run at startup and hourly (main.py).
+    """
+    cutoff = (now or datetime.now(UTC)) - timedelta(days=keep_days)
+    expired = db.scalars(
+        select(models.UploadBatch).where(
+            models.UploadBatch.status == "proposed", models.UploadBatch.created_at < cutoff
+        )
+    ).all()
+    folders = [expire_batch(db, batch, storage_dir, keep_days) for batch in expired]
+    db.commit()
+    for folder in folders:
+        shutil.rmtree(folder, ignore_errors=True)
+    return len(folders)
 
 
 # ---------------------------------------------------------------------------
@@ -388,8 +506,8 @@ def confirm_batch(
 def page_thumbnail(
     batch: models.UploadBatch, application, storage_dir: Path, page_index: int
 ) -> bytes:
-    if not 0 <= page_index < len(batch.pages):
-        raise NotFound()
+    if batch.status != "proposed" or not 0 <= page_index < len(batch.pages):
+        raise NotFound()  # once confirmed or expired, the files are gone
     page = batch.pages[page_index]
     path = _file_path(batch, application, storage_dir, page["file_index"])
     if batch.files[page["file_index"]]["content_type"] == "application/pdf":

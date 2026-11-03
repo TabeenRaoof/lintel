@@ -7,6 +7,9 @@ create_app() takes its settings and checker as arguments so tests can pass a fak
 temporary database.
 """
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from lintel.app import api_applicant, api_caseworker
+from lintel.app.batch import purge_expired_batches
 from lintel.app.config import Settings, get_settings
 from lintel.app.db import Base, make_engine, make_session_factory, session_dependency
 from lintel.evaluation.backends import make_verifier
@@ -23,6 +27,9 @@ from lintel.verification.contract import Verifier
 from lintel.verification.pages import make_page_classifier
 
 FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+PURGE_EVERY_SECONDS = 60 * 60
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -45,9 +52,36 @@ def create_app(
         create_tables = settings.database_url.startswith("sqlite")
     if create_tables:
         Base.metadata.create_all(engine)
-    get_db = session_dependency(make_session_factory(engine))
+    session_factory = make_session_factory(engine)
+    get_db = session_dependency(session_factory)
 
-    app = FastAPI(title="Lintel", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    def purge_batches() -> None:
+        try:
+            with session_factory() as db:
+                deleted = purge_expired_batches(db, settings.storage_dir, settings.batch_keep_days)
+            if deleted:
+                log.info("Deleted %d batch uploads nobody confirmed", deleted)
+        except Exception:
+            log.exception("Couldn't delete expired batch uploads")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Batches nobody confirmed are deleted after batch_keep_days (decision 66): once at
+        # startup, then every hour while the app runs.
+        await asyncio.to_thread(purge_batches)
+
+        async def every_hour():
+            while True:
+                await asyncio.sleep(PURGE_EVERY_SECONDS)
+                await asyncio.to_thread(purge_batches)
+
+        task = asyncio.create_task(every_hour())
+        yield
+        task.cancel()
+
+    app = FastAPI(
+        title="Lintel", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan
+    )
     app.state.lintel = AppState(
         settings,
         fast_verifier or make_verifier(settings.fast_backend),

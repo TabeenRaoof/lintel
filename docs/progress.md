@@ -135,5 +135,21 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 - Ollama stopped. The 12B weights (24 GB) and the MLX copy (6.4 GB) are in the session scratchpad; the imported Ollama model `lintel-export-test:12b-int4` (8.1 GB) is still installed.
 
 **Open**
-- Decision 65: how the fine-tuned model comes back (Claude proposes merged 16-bit safetensors) and the JSON fallback for runners without forced JSON.
-- Not checked in a real browser yet (component tests and API tests only).
+- ~~Decision 65: how the fine-tuned model comes back (Claude proposes merged 16-bit safetensors) and the JSON fallback for runners without forced JSON.~~ Decided the same night: GGUF (below).
+- ~~Not checked in a real browser yet (component tests and API tests only).~~ First pass done the same night (below).
+
+## 2026-11-02 (night): GGUF export, batch retention, photo demo pack
+
+**Done**
+- **GGUF export test** (decision 65, now Decided by Tabeen's rule): llama.cpp converted the base 12B (language model 99 s, vision file 3 s, `Q4_K_M` 80 s) and Ollama imported it in 10 s. Forced JSON works with images. Item by item it gave the official tag's answer (type, year, issues) on all 20, at 4.6 s against 4.2 s, or 4.2 s with the official tag's draft model. So the fine-tuned model comes back as a GGUF with no app change. The converter needs `transformers` 5.x (its pin, 4.57.6, can't read Gemma 4's tokenizer settings). Fairness rule recorded in decision 65 and [spark-plan.md](spark-plan.md).
+- **Quality flag** in [results.md](results.md): the int4 import loops on a text-only question; the official tag and the GGUF import don't.
+- **Batch upload changes** (decision 66): at confirmation the batch's files are deleted (audit rows keep type, year and page count only); unconfirmed batches are deleted after 7 days (at startup, hourly, and when opened); JPEG and PNG uploads lose their metadata.
+- **The first version of metadata stripping made the checks worse,** and it was caught by the photo demo pack: saving JPEGs again (quality 92) changed what the OCR read on 3 of the 11 photographed NOAs (rules 7 → 8 wrongly warned, Gemma 3 → 6). JPEG metadata is now cut out without touching the pixels (only the rotation tag stays); the stored copies give exactly the originals' results on all 16 documents.
+- **Photo demo pack** (decision 67, `data/demo-photos`): from the print pack's photos. Each document on its own: the rules wrongly warned 7 of 11 NOAs, Gemma 3 (as in results.md); Gemma let 1 of 5 wrong documents through, the page-1-only notice (P13), whose year it read right this time while the page check couldn't tell pages were missing (the decision-55 gap). Live batch of 10 photos: Gemma sorted 5 of 6 documents right, the rules 4; both split P02. Gemma took 58 s to sort the 10 photos, the rules 8 s.
+- **First browser pass** (Chrome, Claude, scratch database, Gemma for sorting and checking): uploaded P01, P14 and P16 at once; sorting took about 25 s; the table showed upright thumbnails, P01 proposed for slot A, the rest "Don't use"; confirming put P01 in slot A with the missing-pages warning (the known page-check false rejection) and the slot card updated. On disk: the batch folder was gone, the slot held its two files with only the rotation tag, and the audit rows had no file names.
+- **Found in the browser pass:** the T4 and the GST/HST notice, uploaded one after the other, were joined into one "Another tax-agency document (2 pages)", because grouping rule 5 joins consecutive non-NOA pages of the same type. Harmless here (both "Don't use"), but wrong. Not changed: it's core logic, for the Walkthrough.
+- Tests: 164 Python (11 new); lint clean.
+
+**Open**
+- Tabeen: batch 1 is in the training split (decision 60) but now also the demo pack (decision 67); Claude's choices in 66; whether to keep `lintel-export-test:12b-int4` now that 65 is decided; the grouping finding above; the full manual run in a browser before Nov 12 (Claude's pass used 3 documents; the Chrome tool uploads at most 10 MB at a time).
+- Gemma sorting a 10-photo batch takes about a minute (one page at a time). Sending pages in parallel would shorten it; not built.

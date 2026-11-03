@@ -1,22 +1,23 @@
 """
-Batch upload (decision 62): page labels, grouping in plain code, slot proposals, the confirm step;
-and iPhone photos (HEIC, decision 63).
+Batch upload (decision 62): page labels, grouping in plain code, slot proposals, the confirm step,
+what a batch keeps afterwards; iPhone photos (HEIC, decision 63) and photo metadata.
 """
 
 import io
 import json
 import random
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pymupdf
 import pytest
 from fastapi.testclient import TestClient
-from PIL import ExifTags, Image
+from PIL import ExifTags, Image, ImageOps, PngImagePlugin
 from sqlalchemy import select
 
 from lintel.app import models
-from lintel.app.batch import SlotOption, propose_slot
+from lintel.app.batch import SlotOption, batch_folder, propose_slot, purge_expired_batches
 from lintel.app.config import Settings
 from lintel.app.db import Base, make_engine, make_session_factory
 from lintel.app.main import create_app
@@ -477,7 +478,8 @@ def test_applicant_corrections_go_through_the_usual_check_and_are_logged(tmp_pat
         row = db.scalars(
             select(models.AuditLog).where(models.AuditLog.action == "batch_confirmed")
         ).one()
-    assert row.before[str(by_reason["wrong_year"])] is None
+    wrong_year = row.before[str(by_reason["wrong_year"])]
+    assert wrong_year == {"type": "noa", "tax_year": 2019, "pages": 1, "slot": None}
     assert row.after[str(by_reason["wrong_year"])] == "A"
 
 
@@ -550,6 +552,105 @@ def test_thumbnails_show_each_page_to_its_own_application_only(tmp_path):
     assert max(Image.open(io.BytesIO(response.content)).size) <= 320
     assert client.get(url.replace("/pages/0/", "/pages/5/")).status_code == 404
     assert client.get(url.replace(token, other)).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# What a batch keeps: files deleted at confirmation, unconfirmed batches after 7 days
+# ---------------------------------------------------------------------------
+
+
+def stored_batch(factory, batch_id):
+    with factory() as db:
+        batch = db.get(models.UploadBatch, batch_id)
+        return batch, batch.application
+
+
+def audit_rows(factory, action):
+    with factory() as db:
+        return db.scalars(select(models.AuditLog).where(models.AuditLog.action == action)).all()
+
+
+def test_confirming_deletes_the_batch_files_and_keeps_an_audit_row_only(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    a_id, a_year = slot_years(client, token)["A"]
+    proposal = send_batch(
+        client, token, f"%PDF- first noa {a_year}".encode(), b"%PDF- t4", names=["mine.pdf", "x"]
+    ).json()
+    batch, application = stored_batch(factory, proposal["batch_id"])
+    folder = batch_folder(batch, application, settings.storage_dir)
+    assert len(list(folder.iterdir())) == 2
+
+    by_reason = {row["reason"]: row["index"] for row in proposal["documents"]}
+    answers = {by_reason["matches"]: a_id, by_reason["not_noa"]: None}  # the T4: "Don't use"
+    assert confirm(client, token, proposal["batch_id"], answers).status_code == 200
+
+    # The batch's files are gone; the NOA lives on in its slot, as its own copy.
+    assert not folder.exists()
+    [document_file] = (settings.storage_dir / str(agency_id)).rglob("*.pdf")
+    assert document_file.read_bytes() == f"%PDF- first noa {a_year}".encode()
+    batch, _ = stored_batch(factory, proposal["batch_id"])
+    assert (batch.status, batch.files, batch.pages, batch.documents) == ("confirmed", [], [], [])
+    [deleted] = audit_rows(factory, "batch_files_deleted")
+    assert deleted.after == {"files": 2, "pages": 2, "not_used": [by_reason["not_noa"]]}
+    assert "mine.pdf" not in json.dumps(
+        [deleted.after, audit_rows(factory, "batch_confirmed")[0].before]
+    )
+
+    url = f"/api/apply/{token}/batch/{proposal['batch_id']}"
+    assert client.get(f"{url}/pages/0/thumbnail").status_code == 404
+    assert client.get(url).json()["documents"] == []
+
+
+def make_old(factory, batch_id, days):
+    with factory() as db:
+        batch = db.get(models.UploadBatch, batch_id)
+        batch.created_at = datetime.now(UTC) - timedelta(days=days)
+        db.commit()
+
+
+def test_an_unconfirmed_batch_is_deleted_after_7_days(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    old = send_batch(client, token, b"%PDF- t4").json()["batch_id"]
+    recent = send_batch(client, token, b"%PDF- t4").json()["batch_id"]
+    make_old(factory, old, days=8)
+    make_old(factory, recent, days=6)
+
+    with factory() as db:
+        assert purge_expired_batches(db, settings.storage_dir, settings.batch_keep_days) == 1
+    batch, application = stored_batch(factory, old)
+    assert (batch.status, batch.files, batch.documents) == ("expired", [], [])
+    assert not batch_folder(batch, application, settings.storage_dir).exists()
+    [expired] = audit_rows(factory, "batch_expired")
+    assert expired.actor == "system" and expired.after["files"] == 1
+
+    response = confirm(client, token, old, {0: None})
+    assert response.status_code == 422 and "deleted after 7 days" in response.json()["detail"]
+    assert stored_batch(factory, recent)[0].status == "proposed"  # 6 days: still there
+
+
+def test_opening_an_old_batch_deletes_it_even_before_the_hourly_clean_up(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    batch_id = send_batch(client, token, jpeg()).json()["batch_id"]
+    make_old(factory, batch_id, days=8)
+
+    url = f"/api/apply/{token}/batch/{batch_id}"
+    assert client.get(f"{url}/pages/0/thumbnail").status_code == 404
+    view = client.get(url).json()
+    assert (view["status"], view["documents"]) == ("expired", [])
+    batch, application = stored_batch(factory, batch_id)
+    assert not batch_folder(batch, application, settings.storage_dir).exists()
+
+
+def test_the_app_deletes_old_batches_when_it_starts(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    batch_id = send_batch(client, token, b"%PDF- t4").json()["batch_id"]
+    make_old(factory, batch_id, days=8)
+    with client:  # runs the app's startup
+        assert stored_batch(factory, batch_id)[0].status == "expired"
 
 
 # ---------------------------------------------------------------------------
@@ -639,3 +740,91 @@ def test_an_iphone_photo_is_accepted_upright_and_without_its_location(tmp_path):
                 assert image.height > image.width  # upright portrait page
                 assert ExifTags.IFD.GPSInfo not in image.getexif()  # no location
                 assert ExifTags.Base.Orientation not in image.getexif()
+
+
+# ---------------------------------------------------------------------------
+# Every photo loses its metadata, not only iPhone HEICs (decision 66)
+# ---------------------------------------------------------------------------
+
+
+def camera_exif() -> Image.Exif:
+    """What a phone writes: a rotation tag ("turn 90 degrees clockwise to view"), the camera
+    and a location."""
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    exif[ExifTags.Base.Make] = "Apple"
+    exif[ExifTags.IFD.GPSInfo] = {ExifTags.GPS.GPSLatitudeRef: "N"}
+    return exif
+
+
+def sideways_page() -> Image.Image:
+    upright = Image.new("RGB", (600, 800), "white")  # a portrait page
+    return upright.rotate(90, expand=True)  # stored sideways, as the sensor saw it
+
+
+def photo_with_metadata(image_format: str) -> bytes:
+    buffer = io.BytesIO()
+    if image_format == "JPEG":
+        sideways_page().save(
+            buffer,
+            format="JPEG",
+            exif=camera_exif().tobytes(),
+            comment=b"Jane Doe's notice",
+            xmp=b"<x:xmpmeta>Jane Doe</x:xmpmeta>",
+        )
+    else:
+        text = PngImagePlugin.PngInfo()
+        text.add_text("Author", "Jane Doe")
+        sideways_page().save(buffer, format="PNG", exif=camera_exif().tobytes(), pnginfo=text)
+    return buffer.getvalue()
+
+
+def test_a_jpeg_loses_its_metadata_but_not_a_single_pixel(tmp_path):
+    original = photo_with_metadata("JPEG") + b"an iPhone's extra picture after the end"
+    with Image.open(io.BytesIO(original)) as before:  # the test photo really has it all
+        assert ExifTags.IFD.GPSInfo in before.getexif() and "comment" in before.info
+        pixels = before.tobytes()
+
+    [stored] = store_files([original], tmp_path, 10**7, 5)
+    data = stored.path.read_bytes()
+    assert b"Jane Doe" not in data and b"extra picture" not in data
+    with Image.open(stored.path) as image:
+        assert image.tobytes() == pixels  # not saved again: the checkers see the same photo
+        assert dict(image.getexif()) == {ExifTags.Base.Orientation: 6}  # only the rotation
+        upright = ImageOps.exif_transpose(image)
+        assert upright.height > upright.width  # so it still shows upright
+        assert not set(image.info) & {"comment", "xmp", "XML:com.adobe.xmp", "icc_profile"}
+
+
+def test_a_png_is_stored_upright_without_metadata(tmp_path):
+    [stored] = store_files([photo_with_metadata("PNG")], tmp_path, 10**7, 5)
+    with Image.open(stored.path) as image:
+        assert image.format == "PNG"
+        assert image.height > image.width  # turned upright (lossless for a PNG)
+        assert len(image.getexif()) == 0  # no location, camera or rotation tag
+        assert not set(image.info) & {"exif", "Author"}
+
+
+def test_a_png_keeps_its_transparency(tmp_path):
+    buffer = io.BytesIO()
+    Image.new("RGBA", (40, 40), (255, 255, 255, 0)).save(buffer, format="PNG")
+    [stored] = store_files([buffer.getvalue()], tmp_path, 10**7, 5)
+    with Image.open(stored.path) as image:
+        assert image.mode == "RGBA" and image.getpixel((0, 0))[3] == 0
+
+
+def test_a_damaged_jpeg_is_refused_politely(tmp_path):
+    with pytest.raises(UploadRejected, match="couldn't be opened"):
+        store_files([b"\xff\xd8\xff\xe0" + b"\x00" * 64], tmp_path, 10**6, 5)
+
+
+def test_batch_photos_lose_their_metadata_too(tmp_path):
+    client, factory, agency_id, settings = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    batch_id = send_batch(client, token, photo_with_metadata("JPEG"), names=["IMG.jpg"]).json()[
+        "batch_id"
+    ]
+    batch, application = stored_batch(factory, batch_id)
+    [path] = batch_folder(batch, application, settings.storage_dir).iterdir()
+    with Image.open(path) as image:
+        assert ExifTags.IFD.GPSInfo not in image.getexif() and "comment" not in image.info

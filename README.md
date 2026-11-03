@@ -83,6 +83,13 @@ uv run python -m lintel.generator.print_pack build      # then print, photograph
 uv run python -m lintel.generator.print_pack manifest   # manifest from the photo folders
 ```
 
+The photo demo pack takes those photos and shows the rules against a model on them: one adult's live batch upload, and every document checked on its own:
+
+```bash
+uv run python -m lintel.generator.photo_demo --out data/demo-photos --application-date 2026-11-12 \
+    --model gemma4:12b-it-q4_K_M
+```
+
 On the Mac, run Ollama natively (not in Docker), so it can use the GPU: `ollama serve`.
 
 ## Layout

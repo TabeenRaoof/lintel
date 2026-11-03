@@ -183,10 +183,14 @@ def build_router(get_db, get_state) -> APIRouter:
         return batches.batch_view(batch, application)
 
     @router.get("/apply/{token}/batch/{batch_id}")
-    def batch_get(token: str, batch_id: int, db: Session = Depends(get_db)):
+    def batch_get(token: str, batch_id: int, request: Request, db: Session = Depends(get_db)):
         application = _application(db, token)
         try:
-            return batches.batch_view(batches.get_batch(db, application, batch_id), application)
+            settings = get_state(request).settings
+            batch = batches.get_batch(
+                db, application, batch_id, settings.storage_dir, settings.batch_keep_days
+            )
+            return batches.batch_view(batch, application)
         except services.NotFound:
             raise HTTPException(404, "Not found.") from None
 
@@ -216,6 +220,7 @@ def build_router(get_db, get_state) -> APIRouter:
                 max_bytes=settings.max_upload_mb * 1024 * 1024,
                 max_files=settings.max_files_per_batch,
                 queue_thorough=bool(settings.thorough_backend),
+                keep_days=settings.batch_keep_days,
             )
         except services.NotFound:
             raise HTTPException(404, "Not found.") from None
@@ -229,11 +234,12 @@ def build_router(get_db, get_state) -> APIRouter:
         token: str, batch_id: int, page_index: int, request: Request, db: Session = Depends(get_db)
     ):
         application = _application(db, token)
+        settings = get_state(request).settings
         try:
-            batch = batches.get_batch(db, application, batch_id)
-            jpeg = batches.page_thumbnail(
-                batch, application, get_state(request).settings.storage_dir, page_index
+            batch = batches.get_batch(
+                db, application, batch_id, settings.storage_dir, settings.batch_keep_days
             )
+            jpeg = batches.page_thumbnail(batch, application, settings.storage_dir, page_index)
         except services.NotFound:
             raise HTTPException(404, "Not found.") from None
         return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "private"})

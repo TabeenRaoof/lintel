@@ -19,7 +19,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T15 background check | Built, off by default (conditional on T12) |
 | T16 caseworker flow | Done, including the full per-adult checklist (originally an after-Nov-12 item) |
 | T17 real held-out set | Needs Tabeen (runbook section 4) |
-| T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)); demo pack ready (`python -m lintel.generator.demo`, runbook section 5) |
+| T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)); demo pack ready (`python -m lintel.generator.demo`, runbook section 5). **Nov 2:** photo demo pack from the printed-and-photographed pages (`python -m lintel.generator.photo_demo`, decision 67), so the demo shows rules against the model on real photos. **Before Nov 12: a manual run of the whole demo in a real browser** (Tabeen; Claude did a first pass in Chrome on Nov 2, see progress.md) |
 | Extras | Front-end tests (Vitest, 20 tests); CI workflow for GitHub Actions (runs once the repo is pushed; cut-order item 2, done anyway); print pack for real-camera photos (decision 56, runbook section 7), waiting for Tabeen's photos |
 
 ## How to read this

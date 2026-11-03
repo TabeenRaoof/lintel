@@ -1,0 +1,322 @@
+"""
+The photo demo pack: the demo on real camera photos of printed pages instead of generated ones,
+so it shows the rules against the model where they differ. On the print pack's first batch the
+rules wrongly warned 7 of the 11 photographed NOAs and Gemma 3 (results.md).
+
+    uv run python -m lintel.generator.photo_demo --out data/demo-photos
+    uv run python -m lintel.generator.photo_demo --out data/demo-photos \
+        --model gemma4:12b-it-q4_K_M --application-date 2026-11-12
+
+Source: the print pack (data/print; decision 56): synthetic, SPECIMEN-stamped documents that
+Tabeen printed and photographed. Its true answers come from the generator (pack.json and
+manifest.jsonl), never from a model. Every photo is copied through the same code as an upload
+(storage.without_metadata): the same pixels, with no metadata but the rotation tag. data/ is
+gitignored (guardrail 4).
+
+The output folder holds:
+  batch/      the files one adult would choose at once: the live batch-upload demo
+  all/        every photographed document, for one-at-a-time uploads
+  README.md   what each file is and what it should get, then, side by side, what the rules and
+              the model did: how each sorted the batch, and how each checked every document.
+"""
+
+import argparse
+import json
+import statistics
+import time
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+from lintel.app.batch import SlotOption, propose_slot
+from lintel.app.config import Settings
+from lintel.app.services import application_date_now
+from lintel.app.storage import detect_type, without_metadata
+from lintel.evaluation.backends import make_verifier
+from lintel.evaluation.manifest import ManifestItem, load_manifest, should_pass
+from lintel.verification.contract import NOA_CLASSES, applicant_issues
+from lintel.verification.decide import verify_document
+from lintel.verification.grouping import group_pages
+from lintel.verification.pages import BatchFile, make_page_classifier
+from lintel.verification.year_rule import required_slots
+
+# The live batch: two NOAs that fill both slots, plus the wrong documents people upload
+# (last year's notice, a T4, the housing office's own letter, the GST/HST look-alike).
+DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16"]
+
+FILE_STEMS = {
+    "noa": "noa-{year}",
+    "reassessment": "reassessment-{year}",
+    "wrong_year": "noa-{year}-wrong-year",
+    "page1_only": "noa-{year}-page-1-only",
+    "t4": "t4-slip",
+    "agency_letter": "housing-office-letter",
+    "gst_noa_trap": "gst-hst-notice",
+}
+NO_SLOT = {
+    "unreadable": "couldn't read",
+    "not_noa": "not needed",
+    "year_not_found": "year not found",
+    "wrong_year": "wrong year",
+}
+
+
+@dataclass
+class PhotoDocument:
+    id: str  # "P01"
+    what: str  # "2024 NOA, 2 pages"
+    item: ManifestItem  # the true answer
+    files: list[Path]  # the cleaned copies in all/, in page order
+
+
+def load_documents(print_dir: Path, out_dir: Path) -> list[PhotoDocument]:
+    """Copy every photographed document into out_dir/all, cleaned like an upload."""
+    pack = json.loads((print_dir / "pack.json").read_text())
+    by_id = {document["id"]: document for document in pack["documents"]}
+    (out_dir / "all").mkdir(parents=True, exist_ok=True)
+    documents = []
+    for item in load_manifest(print_dir / "manifest.jsonl"):
+        doc_id = item.id.rsplit("-", 1)[-1]
+        info = by_id[doc_id]
+        stem = f"{doc_id}-{FILE_STEMS[info['kind']].format(year=info['true_year'])}"
+        files = []
+        for page, name in enumerate(item.files, start=1):
+            target = out_dir / "all" / f"{stem}-p{page}.jpg"
+            data = (print_dir / name).read_bytes()
+            target.write_bytes(without_metadata(data, detect_type(data[:16])[0])[0])
+            files.append(target)
+        documents.append(PhotoDocument(doc_id, info["what"], item, files))
+    return documents
+
+
+def slot_options(application_date: date) -> list[SlotOption]:
+    """The demo application's slots, with made-up ids (1, 2) for propose_slot()."""
+    return [
+        SlotOption(
+            n,
+            slot.slot,
+            [slot.preferred_year, *sorted(slot.accepted_years - {slot.preferred_year})],
+        )
+        for n, slot in enumerate(required_slots(application_date), start=1)
+    ]
+
+
+def expected_slot(document: PhotoDocument, options: list[SlotOption]) -> str:
+    """Where the batch should put it: the slot for its year, else why not."""
+    item = document.item
+    if item.true_class in NOA_CLASSES:
+        for option in options:
+            if item.true_year in option.years:
+                return option.slot
+        return NO_SLOT["wrong_year"]
+    return NO_SLOT["not_noa"]
+
+
+# ---------------------------------------------------------------------------
+# 1. The batch: how each page classifier sorted it
+# ---------------------------------------------------------------------------
+
+
+def sort_batch(classifier, documents: list[PhotoDocument], options) -> tuple[dict[str, str], float]:
+    """
+    Sort the batch as the app would (label every page, group in plain code, propose a slot) and
+    say, for each true document, what happened to it: its slot or why not, whether its pages
+    stayed together, and ✓ or ✗.
+    """
+    files, owner = [], []
+    for document in documents:
+        files += [BatchFile(path, is_pdf=False) for path in document.files]
+        owner += [document.id] * len(document.files)
+    letters = {option.slot_id: option.slot for option in options}
+
+    start = time.perf_counter()
+    pages = classifier.classify(files)
+    seconds = time.perf_counter() - start
+    parts = []  # (true documents in this group, what the batch proposed)
+    for grouped in group_pages(pages, files):
+        slot_id, reason = propose_slot(grouped, options)
+        outcome = letters[slot_id] if slot_id is not None else NO_SLOT[reason]
+        parts.append(([owner[page.file_index] for page in grouped.pages], outcome))
+
+    cells = {}
+    for document in documents:
+        mine = [(ids, outcome) for ids, outcome in parts if document.id in ids]
+        joined = sorted({i for ids, _ in mine for i in ids} - {document.id})
+        text = " + ".join(outcome for _, outcome in mine)
+        if len(mine) > 1:
+            text += f" (split into {len(mine)})"
+        if joined:
+            text += f" (joined with {', '.join(joined)})"
+        right = len(mine) == 1 and not joined and mine[0][1] == expected_slot(document, options)
+        cells[document.id] = f"{text} {'✓' if right else '✗'}"
+    return cells, seconds
+
+
+# ---------------------------------------------------------------------------
+# 2. Every document on its own: how each checker did
+# ---------------------------------------------------------------------------
+
+
+def check_documents(verifier, documents: list[PhotoDocument]) -> tuple[dict[str, str], list[float]]:
+    """The single-upload check on each document, for the years its slot accepts."""
+    cells, seconds = {}, []
+    for document in documents:
+        result = verify_document(verifier, document.files, set(document.item.accepted_years))
+        issues = [str(issue) for issue in applicant_issues(result)]
+        right = (not issues) == should_pass(document.item)
+        cells[document.id] = f"{', '.join(issues) or 'no warning'} {'✓' if right else '✗'}"
+        seconds.append((result.latency_ms or 0) / 1000)
+    return cells, seconds
+
+
+def summary(cells: dict[str, str], documents: list[PhotoDocument]) -> str:
+    """'wrongly warned 7 of 11 NOAs; let 0 of 5 wrong documents through'."""
+    good = [d for d in documents if should_pass(d.item)]
+    bad = [d for d in documents if not should_pass(d.item)]
+    warned = sum(not cells[d.id].startswith("no warning") for d in good)
+    through = sum(cells[d.id].startswith("no warning") for d in bad)
+    return (
+        f"wrongly warned {warned} of {len(good)} NOAs; "
+        f"let {through} of {len(bad)} wrong documents through"
+    )
+
+
+# ---------------------------------------------------------------------------
+# The pack
+# ---------------------------------------------------------------------------
+
+
+def build(
+    print_dir: Path,
+    out_dir: Path,
+    application_date: date,
+    batch_ids: list[str],
+    model: str | None,
+) -> list[str]:
+    """Write the pack and its README; returns the README lines."""
+    documents = load_documents(print_dir, out_dir)
+    known = {document.id for document in documents}
+    if unknown := sorted(set(batch_ids) - known):
+        raise ValueError(f"Not in the print pack: {', '.join(unknown)}")
+    batch = [document for document in documents if document.id in batch_ids]
+    max_files = Settings().max_files_per_batch
+    if sum(len(document.files) for document in batch) > max_files:
+        raise ValueError(f"A batch can hold at most {max_files} files.")
+
+    (out_dir / "batch").mkdir(exist_ok=True)
+    for old in (out_dir / "batch").glob("*.jpg"):
+        old.unlink()
+    for document in batch:
+        for path in document.files:
+            (out_dir / "batch" / path.name).write_bytes(path.read_bytes())
+
+    options = slot_options(application_date)
+    checkers = {"Rules": ("rules", "rules")}
+    if model:
+        checkers[f"Model ({model})"] = (f"vlm:{model}", f"vlm:{model}")
+
+    sorted_by, sort_seconds, checked_by, check_seconds = {}, {}, {}, {}
+    for label, (classifier_name, verifier_name) in checkers.items():
+        sorted_by[label], sort_seconds[label] = sort_batch(
+            make_page_classifier(classifier_name), batch, options
+        )
+        checked_by[label], check_seconds[label] = check_documents(
+            make_verifier(verifier_name), documents
+        )
+
+    labels = list(checkers)
+    slot_text = ", ".join(f"{o.slot} ({o.years[0]})" for o in options)
+    lines = [
+        "# Photo demo pack (synthetic, SPECIMEN-stamped, photographed)",
+        "",
+        f"Made for an application dated {application_date.isoformat()} with one adult; the "
+        f"slots ask for {slot_text}. The photos are Tabeen's iPhone photos of the printed print "
+        "pack (data/print), copied as an upload stores them (no metadata). True answers come "
+        "from the generator.",
+        "",
+        "## 1. Upload everything at once (the live demo)",
+        "",
+        "Choose every file in `batch/` together. Where each document should go, and where each "
+        "page classifier put it:",
+        "",
+        "| Document | What it is | Photos | Should go to | " + " | ".join(labels) + " |",
+        "| --- | --- | --- | --- | " + " | ".join("---" for _ in labels) + " |",
+    ]
+    for document in batch:
+        names = ", ".join(path.name for path in document.files)
+        lines.append(
+            f"| {document.id} | {document.what} | {names} | {expected_slot(document, options)} | "
+            + " | ".join(sorted_by[label][document.id] for label in labels)
+            + " |"
+        )
+    lines += [
+        "",
+        *(
+            f"- {label}: sorted {sum(len(d.files) for d in batch)} photos in "
+            f"{sort_seconds[label]:.1f} s."
+            for label in labels
+        ),
+        "",
+        "## 2. Every document, uploaded on its own",
+        "",
+        "Each document checked for the years its slot accepts, as a single upload would be. "
+        "✓ means the applicant would see the right thing: no warning for a good NOA, a warning "
+        "for anything else.",
+        "",
+        "| Document | What it is | Should get | " + " | ".join(labels) + " |",
+        "| --- | --- | --- | " + " | ".join("---" for _ in labels) + " |",
+    ]
+    for document in documents:
+        should = "no warning" if should_pass(document.item) else "a warning"
+        lines.append(
+            f"| {document.id} | {document.what} | {should} | "
+            + " | ".join(checked_by[label][document.id] for label in labels)
+            + " |"
+        )
+    lines += [
+        "",
+        *(
+            f"- {label}: {summary(checked_by[label], documents)}; median "
+            f"{statistics.median(check_seconds[label]):.1f} s per document."
+            for label in labels
+        ),
+        "",
+        "Sixteen documents are far too few for a rate: they show a direction. The print pack's "
+        "first batch is in the training split (dataset v2 spec), so a fine-tuned model shown on "
+        "it is being shown pages it learned from.",
+        "",
+    ]
+    (out_dir / "README.md").write_text("\n".join(lines))
+    return lines
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="python -m lintel.generator.photo_demo")
+    parser.add_argument("--print-pack", type=Path, default=Path("data/print"))
+    parser.add_argument("--out", type=Path, default=Path("data/demo-photos"))
+    parser.add_argument(
+        "--application-date",
+        type=date.fromisoformat,
+        default=None,
+        help="YYYY-MM-DD; default today in Pacific time, like a new application",
+    )
+    parser.add_argument(
+        "--batch",
+        default=",".join(DEFAULT_BATCH),
+        help=f"print-pack documents in the live batch (default {','.join(DEFAULT_BATCH)})",
+    )
+    parser.add_argument("--model", help="an Ollama model to compare with the rules")
+    args = parser.parse_args(argv)
+
+    lines = build(
+        args.print_pack,
+        args.out,
+        args.application_date or application_date_now(),
+        [doc_id.strip() for doc_id in args.batch.split(",") if doc_id.strip()],
+        args.model,
+    )
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

@@ -35,6 +35,7 @@ class Settings:
     # "vlm:<ollama model>"), and how many files one batch may hold.
     batch_backend: str = field(default_factory=lambda: os.environ.get("BATCH_BACKEND", "rules"))
     max_files_per_batch: int = 20
+    batch_keep_days: int = 7  # an unconfirmed batch is deleted after this (decision 66)
     ollama_url: str | None = field(default_factory=lambda: os.environ.get("OLLAMA_URL"))
 
 

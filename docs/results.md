@@ -1,6 +1,6 @@
 # Results
 
-Evaluation numbers for the NOA checks. Updated 2026-11-02: the first real-camera photos (print pack).
+Evaluation numbers for the NOA checks. Updated 2026-11-02: the first real-camera photos (print pack), and the export paths.
 
 **Frozen as v1 (decision 61).** The 600-item synthetic test set (seed 7331) and every result on it below are kept as they are. Fine-tuning comparisons use the new page-level test set ([dataset-v2-spec.md](dataset-v2-spec.md)), not this one.
 
@@ -139,11 +139,26 @@ Tabeen printed the print pack (16 synthetic, stamped documents, 36 pages; decisi
 
 Eleven NOAs are far too few for a rate; these numbers show a direction, and it is a strong one.
 
+**Rerun the same night (photo demo pack, decision 67):** the rules gave exactly the same results; Gemma again wrongly warned 3 of 11, but this time let one wrong document through: the page-1-only notice (P13). It read the year right (it had read 2023 before, which earned a warning), and the page check couldn't tell that pages were missing, so nothing warned. That's the decision-55 gap, and a reminder that a model's answer on a hard photo can change between runs.
+
 - **The synthetic photos are too easy.** The rules wrongly warned 1 of 78 synthetic NOA photos, but 7 of 11 real ones. On real photos the OCR reads too little of the page, so pages aren't recognised as NOA pages: "not an NOA" (3), "pages missing" (3), "tax year not found" (1). Reading the photos at full resolution instead of 2,200 px (an experiment, not adopted) changed which documents failed but not how many (6/11), so resolution alone isn't the cause.
 - **Gemma read the type and the year right on all 11 NOAs.** Its 3 false rejections all come from the page check, which uses the rules' OCR ("pages missing"). It misread the year on the page-1-only document (2023 for 2025); that upload was warned anyway.
 - **On real photos the vision model beats the rules on false rejections** (3 against 7), the Build Plan's condition for putting a model in the product. A bigger real-camera test is needed before changing decision 43.
 - **Decision 55, with real data:** on P06, P07 and P08 the OCR found no NOA page at all, and Gemma rightly passed all three. Option A (warn when plain code finds no NOA page) would have wrongly warned all three.
 - **This batch is now used for fixing** (decision 57): it is no longer an honest test. A second batch, from a new pack, is the honest test after the fixes.
+
+## Export paths: does the model survive the trip back to the Mac? (Nov 2)
+
+The base 12B weights went through each way a fine-tuned model could come back from the Spark, and were checked on the first 20 dev items against the official Ollama tag (details: [spark-plan.md](spark-plan.md), "Export test"; decision 65).
+
+| Path | Forced JSON | Same answers as the official tag (type, year, issues) | Median per document |
+| --- | --- | --- | --- |
+| Official tag `gemma4:12b-it-q4_K_M` | works | – | 4.2 s |
+| llama.cpp GGUF, `Q4_K_M`, into Ollama | works | 20/20 | 4.6 s (4.2 s with the official tag's draft model) |
+| Safetensors into Ollama at int4 | refused | not comparable (no forced JSON); without it, 20/20 type, 14/14 year | 5.9 s per page, without the page check |
+| 4-bit MLX | the app can't call it | without forced JSON, 20/20 type, 13/14 year | 3.0 s per page, without the page check |
+
+**Quality flag on the int4 import.** Asked a text-only question ("Say hello in three words", thinking off, temperature 0), it answered with a loop: "Hello, how are? (Wait, that's not right.) **Hello, how are?** (Still not quite right.)…" until the token limit. Asked again later, word for word the same. The official tag ("Hello, how are you?") and the GGUF import ("Hello, my friend.") answer normally. It read the 20 test images correctly, so the damage may show only off the beaten path, but it's a sign that something in that path (int4 quantization or Ollama's MLX runner) hurts the model. One more reason not to use it.
 
 ## How the OCR got here (development set)
 
