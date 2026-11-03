@@ -184,3 +184,17 @@ Tabeen asked for everything that doesn't need him to be built overnight (decisio
 **Open**
 - Tabeen: copy `data/spark-s1/lintel-s1/` to a USB stick; the organizer questions in the runbook.
 
+
+## 2026-11-03 (11:30 to 12:30): Spark session 1, no training possible
+
+The slot took place on Nov 3, not Nov 4. Tabeen ran the kit; Claude helped over chat.
+
+**Found**
+- The machine: NVIDIA GB10, 121 GB of shared memory (115 GB free), 3.4 TB of free disk, Ubuntu 24.04.5, driver 580.178.04, CUDA 13.0, Docker 29.6.2, Python 3.12.3. Hugging Face downloads at about 37 MB/s.
+- **Students get the chat and its API only.** The account has no sudo and no Docker access, the organizer won't install anything, and no new models may be downloaded (the 12B download was stopped and its partial files deleted). What's installed is Open WebUI (`localhost:8080` on the Spark) with four Ollama models: `qwen3:32b`, `qwen3:8b`, `gemma3:4b` and `nomic-embed-text:v1.5`. Only `gemma3:4b` reads images. Ollama's own port (11434) doesn't answer; everything goes through Open WebUI.
+- So fine-tuning on the Spark is out: no way to run the training, no model in a trainable format (Ollama models are quantized GGUF). Decisions 65 and 69 and the Spark plan's sessions S2 to S4 are on hold (decision 70).
+- The organizer said at the first session (Nov 2) that models could be fine-tuned; that was a miscommunication.
+
+**Open (decision 70)**
+- Tabeen: what replaces the fine-tuning step, and how the project uses the Spark at all. The Spark plan says the judges score Spark use; ask the organizer how they expect it when students only get the chat and API.
+- Organizer: can the API be reached from a laptop, are API keys offered, and is the Spark available during the Nov 12 presentation.

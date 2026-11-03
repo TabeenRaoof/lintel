@@ -2,6 +2,8 @@
 
 Decided by Tabeen on 2026-11-02 (decision 58). Replaces the Build Plan's use of the Spark (large-model evaluation only). The feasibility check at the bottom is Claude's, from the same day.
 
+> **On hold (Nov 3, decision 70).** Session 1 found that students get the Spark's chat and API only: no sudo, no Docker, no new models. Fine-tuning on the Spark can't happen, so the sessions and claims 1 and 3 below don't hold as planned. What replaces them is Tabeen's call ([decisions.md](decisions.md), 70). Answers so far are under "Organizer questions".
+
 ## Context
 
 Hackathon judges score how much we use the DGX Spark and how we justify it: "it's faster" is not enough.
@@ -121,6 +123,8 @@ What it means:
 - **On the Spark:** llama.cpp has to be built there (CUDA, ARM). Use the same commit and the same `transformers` version, and record both with the results. The 31B's GGUF should be about 17–20 GB at 4-bit (Unsloth's figure; not measured).
 
 ## Organizer questions
+
+Answered in session 1 (Nov 3): no sudo; Docker is installed but students can't use it; nothing is installed on request and no new models may be downloaded; the installed models run in Open WebUI (`qwen3:32b`, `qwen3:8b`, `gemma3:4b`, `nomic-embed-text:v1.5`); NVIDIA GB10, driver 580.178.04, CUDA 13.0, Ubuntu 24.04.5; 3.4 TB of free disk. Still open: laptop access to the API, API keys, the Spark during the Nov 12 presentation, and how the judges score Spark use given chat-only access.
 
 1. Can a job keep running after a slot ends? (This decides whether 31B training can be a single run.)
 2. Do files and downloaded models persist between sessions?

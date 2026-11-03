@@ -13,7 +13,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T8 OCR rules | Done; test-set results in [results.md](results.md) |
 | T9 model shortlist | Approved Oct 31 ([model-shortlist.md](model-shortlist.md), decision 48) |
 | T10 vision backend | Done; small-tier comparison done: `gemma4:12b-it-q4_K_M` picked (decision 54, [results.md](results.md)); one open question on the combine step (decision 55) |
-| T11, T12 Spark | **Superseded by Spark plan v2** (decision 58, [spark-plan.md](spark-plan.md)): fine-tuning in sessions S1–S4. Feasibility checked; dataset v2 spec waiting for Tabeen (decision 59) |
+| T11, T12 Spark | **Superseded by Spark plan v2** (decision 58, [spark-plan.md](spark-plan.md)): fine-tuning in sessions S1–S4. **On hold since S1 (Nov 3):** students get the Spark's chat and API only, so no fine-tuning there; what replaces it is open (decision 70) |
 | T13 app skeleton | Done (FastAPI, Postgres, Alembic, Compose, Dockerfile, React) |
 | T14 applicant flow | Done |
 | T15 background check | Built, off by default (conditional on T12) |
