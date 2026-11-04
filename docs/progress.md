@@ -276,6 +276,14 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 
 **Next**
 - Tabeen decides the fix for several documents in one slot (join them, stop at the confirm screen, or keep the best one current); Claude recommends joining same-slot, same-type, same-year documents into one.
+- **Spark session 3 booked: Monday Nov 9, 2 hours.** Proposed plan, for Tabeen to approve or change:
+  1. Before it: build the Slot B fix (once decided), update the kit zip, Tabeen uploads it.
+  2. Unzip over `~/lintel-s2` with `unzip -o` (keeps the installed packages, Tesseract and results). If the folder is still there, that answers Q2 for five days.
+  3. Rerun the photo batch with the fix; screenshots for the slide, cropped (no terminal, no private link).
+  4. A3, the qwen3:32b second opinion (optional, at most 50 minutes): the only part of session 2 that didn't run.
+  5. The remaining organizer questions (Q2, Q3, Q4, Q6, Q7) and the `--parallel` value in Ollama's log.
+  6. A timed rehearsal of the Nov 12 demo on the Spark, if Q3 allows it.
+  A1 and A2 don't need running again.
 - Fix `setup_app.sh` (download the regular archive's build; fail loudly when Tesseract is missing), only if the app should run on the Spark on Nov 12 (Tabeen's call; depends on Q2 and Q3).
 - Tabeen approves (or changes) the slide rule; Claude fills in version B and drafts its "why" line from the organizer's answer and the measurement.
 - Remaining organizer questions (Q2, Q3, Q4, Q6, Q7) when Tabeen has them.
