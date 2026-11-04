@@ -201,7 +201,37 @@ Seconds are the median wait per page. No errors in any run.
 | 16 at a time, 4,096-token context | 26.9 | 22.3 | −17% |
 | 16 at a time, Ollama's own context | 16.7 | 12.1 | −28% |
 - **The context is now set by each request** (`num_ctx` 4,096 in the app's settings; decision 71, Nov 4 review), so the Spark runs the same way whatever its server is set to. Checked on the Mac with Ollama 4 at a time and no server-side context setting: 29.6–29.9 pages a minute at 4 at once, 28.7–29.1 at 16 (median wait 32.5–33.2 s), the same as the server-side setting above; round 2 lost only 1%. On 40 pages the answers kept the same document type on all 40 and the same tax year on all 24 notices; two non-document photos got a different (ignored) year and description.
-- The Spark's numbers come from session 2 (decision 71). They're compared with the Mac's best: about 28–30 pages a minute.
+- The Spark's numbers come from session 2 (decision 71): next section.
+
+## The Spark, session 2 (Nov 4)
+
+gemma3:4b through Open WebUI's Ollama passthrough, the only access students get. Ollama 0.40.13, as on the Mac, and the same model file (digest `68ceab7e468a31c9…`, a full match). Synthetic pages stamped SPECIMEN only. The answers (A2), the second opinion (A3) and the app on the Spark (B) are written up once the results file is back on the Mac.
+
+### Speed (A1, `load.py`, two rounds)
+
+| Requests at once | Spark (Ollama's automatic setting) | Mac, Ollama default | Mac at its best (4 at a time, 4,096-token context) |
+| --- | --- | --- | --- |
+| 1 | 48.6–48.7 pages/min, 1.22–1.24 s | 19.4–25.0, 2.4–3.1 s | 22.5–25.5, 2.4–2.7 s |
+| 4 | 49.0–50.0, 4.73–4.83 s | 18.2–25.2, 9.4–12.9 s | 27.7–30.1, 7.8–8.6 s |
+| 8 | 49.1–49.9, 9.55–9.73 s | 18.0–24.8, 19.2–25.8 s | 25.4–29.4, 16.0–19.1 s |
+| 16 | 48.9–49.0, 19.44–19.48 s | 19.3–23.5, 39.0–49.9 s | 26.7–28.5, 33.4–35.7 s |
+
+Seconds are the median wait per page. No errors. Warm-up 5.3 s. Round by round: 49.3, then 48.9 pages a minute (−1%).
+
+- **Per page, about twice the Mac:** 1.22–1.24 s against 2.4–2.7 s; about 49 pages a minute against 28–30 at the Mac's best.
+- **It doesn't grow with more requests at once:** about 49 pages a minute at every level, and each request waits about 1.22 s for every request ahead of it. 16 at once against 1 at once: 1.00×. Under the proposed slide rule (at least 2×; not yet approved), that's version B.
+- **16 at once:** each page waits about 19.5 s, against about 35 s on the Mac at its best.
+- **Steady:** round 2 lost 1% (the Mac: 9% at its best).
+- **Why it doesn't grow, not settled.** The organizer says the server is left at Ollama's automatic setting and expects 4 at a time. Measured, it behaved as one at a time. The Mac, on the same Ollama version with the setting left unset, also worked on one at a time (the default column), so the simplest reading is that the automatic setting gives one at a time here too. Not confirmed: the value in Ollama's log wasn't checked (reading the journal needs the `adm` group), and Open WebUI's passthrough in between wasn't ruled out.
+- The passthrough answered `/api/ps` with an HTTP error, so the runner and the loaded model's size weren't recorded.
+
+### The organizer's answers (Nov 4, as Tabeen relayed them)
+
+- **Q1, Python packages and Tesseract in the home folder:** yes.
+- **Q5, `OLLAMA_NUM_PARALLEL`:** "auto-selected, typically 4 (drops to 1 if memory is limited). With 128GB, expect 4."
+- **Q5, `OLLAMA_MAX_LOADED_MODELS`:** "3 (3 × the one GPU), as long as the models fit in memory." So gemma3:4b and qwen3:32b can stay loaded together.
+- **Follow-up, the `--parallel` value in Ollama's log:** not checked.
+- Q2 (files kept until Nov 12), Q3 (same account and models on Nov 12, projector), Q4 (how Spark use is judged), Q6 (other users during the slot), Q7 (qwen3:32b for up to 50 minutes): not recorded yet.
 
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 

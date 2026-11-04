@@ -261,3 +261,16 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - **Spark slide:** two drafts, "it scales" and "it doesn't scale", with a proposed rule for which one applies ([spark-slide.md](spark-slide.md)).
 - Kit rebuilt and zipped again. 191 Python tests pass.
 
+
+## 2026-11-04 (morning): Spark session 2
+
+**Done**
+- **A1, speed:** gemma3:4b on the Spark answers about 49 pages a minute at every level from 1 to 16 at once (1.22 s a page alone, about 19.5 s wait at 16 at once); round 2 −1%. About twice the Mac per page, but it doesn't grow with more at once. Same model file and Ollama version (0.40.13) as the Mac. In [results.md](results.md), "The Spark, session 2".
+- **A2, answers:** ran to the end (616 pages); scored once the results file is back.
+- **Organizer:** yes to installing in the home folder (Q1); the parallel setting is automatic, "expect 4", which doesn't match the measured one at a time; up to 3 models loaded (Q5). Answers in results.md.
+- **B, the app on the Spark:** set up and started (`casey.ontario`).
+
+**Next**
+- Tabeen uploads `lintel-s2-results.tgz`; Claude scores A2 (and A3 if it ran), against the Mac's gemma3:4b numbers.
+- Tabeen approves (or changes) the slide rule; Claude fills in version B and drafts its "why" line from the organizer's answer and the measurement.
+- Remaining organizer questions (Q2, Q3, Q4, Q6, Q7) when Tabeen has them.
