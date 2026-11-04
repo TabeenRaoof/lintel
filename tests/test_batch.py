@@ -540,11 +540,13 @@ def test_a_batch_is_confirmed_once_and_only_through_its_own_link(tmp_path):
     assert again.status_code == 422 and "already" in again.json()["detail"]
 
 
-def test_a_broken_page_classifier_is_our_failure_not_the_applicants(tmp_path):
+def test_a_broken_page_classifier_is_our_failure_not_the_applicants(tmp_path, caplog):
     client, _, agency_id, _ = make_env(tmp_path, classifier=BrokenPageClassifier())
     token = new_application(client, agency_id)
     response = send_batch(client, token, b"%PDF- first noa 2024")
     assert response.status_code == 503 and "each slot" in response.json()["detail"]
+    assert "model server down" not in response.text  # the reason is for the server's log
+    assert "Batch sort failed: ConnectError: model server down" in caplog.text
 
 
 def jpeg(width=600, height=800) -> bytes:

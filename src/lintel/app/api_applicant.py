@@ -6,6 +6,7 @@ What the applicant sees is deliberately limited: their own slots, a plain-langua
 problem, never the caseworker-only flags or the raw check details.
 """
 
+import logging
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from lintel.app import batch as batches
 from lintel.app import models, pdfs, services
 from lintel.app.storage import UploadRejected
+
+log = logging.getLogger(__name__)
 
 
 class MemberIn(BaseModel):
@@ -193,7 +196,10 @@ def build_router(get_db, get_state) -> APIRouter:
         except (UploadRejected, services.InvalidRequest) as exc:
             db.rollback()
             raise HTTPException(422, str(exc)) from None
-        except batches.BatchFailed:
+        except batches.BatchFailed as exc:
+            # The reason goes to the server's log only (e.g. a 401 from the model server), so
+            # whoever runs the app can see it; the applicant gets the plain message below.
+            log.warning("Batch sort failed: %s", exc)
             db.rollback()
             raise HTTPException(
                 503, "We couldn't sort your pages right now. Please upload to each slot instead."

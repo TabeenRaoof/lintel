@@ -245,6 +245,24 @@ All 616 pages answered, no errors, 4.9 s median wait at 4 at a time (the Mac's r
 
 The organizer allowed it (Q1). The Python packages installed, but Tesseract didn't: `apt-get download` picked Ubuntu Pro's security build of `tesseract-ocr` and `libtesseract5` (`5.3.4-1ubuntu0.1~esm1`, from `esm.ubuntu.com`), which needs credentials only the administrator can read (401 Unauthorized). The other eight packages downloaded. `setup_app.sh` then printed "none" under missing libraries because the program wasn't there to check, and the app's own check failed (`TesseractNotFoundError`). So the app ran without OCR: text PDFs could be read, photos and scans couldn't.
 
+Fixed on the spot (11:20 to 11:40): the two packages downloaded by version from the regular archive, which is what `setup_app.sh` now does. The first batch sort failed because the app had been started with a key the server rejected (401; a capital S where the key starts `sk-`). With a fresh key, the whole app ran on the Spark: upload, page sorting by gemma3:4b on the Spark, the checks with the Spark's Tesseract 5.3.4 (763 to 1,290 ms a page), the caseworker view, the audit log.
+
+**The photo batch (10 photos of the print pack, `demo/photos/batch`), sorted by gemma3:4b on the Spark** (from Tabeen's screen photos):
+
+| Document | Should go to | gemma3:4b on the Spark |
+| --- | --- | --- |
+| P01, 2024 NOA, 2 pages | A | page 2 → A; page 1 read as tax year 2004 → don't use (the Mac's gemma3:4b read the same photo as 2004) ✗ |
+| P02, 2025 NOA, 3 pages | B | all three → B, as three one-page documents (split) ✗ |
+| P12, 2023 NOA (wrong year), 2 pages | wrong year | 2023, both pages → don't use ✓ |
+| P14, T4 slip | not needed | another tax-agency document → don't use ✓ |
+| P15, housing-office letter | not needed | NOA 2025 → B ✗ |
+| P16, GST/HST notice | not needed | NOA 2023 → don't use (right outcome, wrong reason) |
+
+After confirming, each document was checked as it was added:
+- **The check caught the sorter's mistake:** the letter got "This doesn't look like a Notice of Assessment" (applicant) and "Not an NOA" (caseworker).
+- **Slot A:** "pages missing", correctly, since page 1 was dropped.
+- **Slot B: a bug in confirming.** Four documents went to one slot, uploaded one after another, and a slot keeps only the newest as current. So the letter became Slot B's current document, P02's three pages went to "earlier uploads", and P02's pages 2 and 3, each checked alone, told the applicant "doesn't look like an NOA". The rule was written for an NOA and its reassessment in one slot (`batch.propose_slot`, `confirm_batch`), not for one document split into pieces. The fix is Tabeen's call (core logic).
+
 ### The organizer's answers (Nov 4, as Tabeen relayed them)
 
 - **Q1, Python packages and Tesseract in the home folder:** yes.

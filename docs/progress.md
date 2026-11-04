@@ -270,8 +270,12 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - **Organizer:** yes to installing in the home folder (Q1); the parallel setting is automatic, "expect 4", which doesn't match the measured one at a time; up to 3 models loaded (Q5). Answers in results.md.
 - **B, the app on the Spark:** the app started (`casey.ontario`), but Tesseract didn't install: `apt-get download` picked Ubuntu Pro's build, which needs admin credentials (401). The setup check printed a misleading "none". So no OCR on the Spark.
 
+- **B, after fixes on the spot:** Tesseract installed by version from the regular archive; a fresh API key (the first one had a capital S). Then the whole app ran on the Spark, model sorting and OCR included. The photo batch: gemma3:4b split P01 and P02 into one-page documents, misread P01 page 1's year as 2004 (as on the Mac) and called the housing-office letter a 2025 NOA. The check caught the letter ("doesn't look like an NOA").
+- **Found a bug in confirming a batch:** documents sent to the same slot are uploaded one after another and the newest stays current, so the letter replaced P02 in Slot B and P02's pages 2 and 3, each checked alone, warned "not an NOA". In results.md.
+- The app now logs why a batch sort failed (the server's log only, never the applicant's screen); in the kit zip too.
+
 **Next**
-- Tabeen: what the app did on the Spark (which demo files worked).
+- Tabeen decides the fix for several documents in one slot (join them, stop at the confirm screen, or keep the best one current); Claude recommends joining same-slot, same-type, same-year documents into one.
 - Fix `setup_app.sh` (download the regular archive's build; fail loudly when Tesseract is missing), only if the app should run on the Spark on Nov 12 (Tabeen's call; depends on Q2 and Q3).
 - Tabeen approves (or changes) the slide rule; Claude fills in version B and drafts its "why" line from the organizer's answer and the measurement.
 - Remaining organizer questions (Q2, Q3, Q4, Q6, Q7) when Tabeen has them.
