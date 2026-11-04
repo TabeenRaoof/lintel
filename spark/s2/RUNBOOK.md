@@ -34,10 +34,14 @@ Check the end of each line before you press Enter: no stray `~`.
 python3 load.py --model gemma3:4b
 ```
 
-It asks for the API key; nothing appears while you type it. The first request loads the model. Then it runs every level twice (two rounds) and prints one line per level and round: pages per minute, and seconds per page (median and 95th percentile). At the end comes a table of ranges, lowest to highest, for each level. It takes about 10 to 25 minutes. Paste the ranges table into the chat.
+If the organizer has already told you how many requests their Ollama works on at once (question 5 below), add it: `python3 load.py --model gemma3:4b --note "OLLAMA_NUM_PARALLEL=4"`. If not, write the answer in `results/notes.txt` later.
+
+It asks for the API key; nothing appears while you type it. The first request loads the model. Then it runs every level twice (two rounds) and prints one line per level and round: pages per minute, and seconds per page (median and 95th percentile). At the end comes a table of ranges, lowest to highest, for each level, then round 1 against round 2 over all levels together: whether the Spark keeps its speed as it keeps working (the Mac lost up to a third). It takes about 10 to 25 minutes. Paste both into the chat.
 
 - `HTTP 401` or `403`: the key is wrong. Create a new one in Open WebUI (Settings → Account) and run it again.
 - `HTTP 404` or "model not found": run `python3 load.py --model gemma3:4b` again exactly as written; the name must match the model list.
+
+Every request sets its own context size (4,096 tokens, the same as the Mac's fair run), whatever the Spark's server is set to. If someone else is using gemma3:4b with another context size at the same time, Ollama reloads the model between their requests and ours, which shows up as slow or uneven rounds.
 
 The Spark is shared, so someone else chatting during the run slows it down. If the two rounds differ a lot, run it once more straight away (it picks other pages each run and saves to a new file), before A2.
 
@@ -64,7 +68,7 @@ nohup python3 second.py > results/second.log 2>&1 &
 tail -4 results/second.log                          # progress; run it again any time
 ```
 
-qwen3:32b can't see images, so it gets the text of page 1, read by Tesseract on the Mac and already in the kit. It's asked only about the pages gemma3:4b called a notice: the look-alikes first, then the real notices. Thinking is switched off. It stops starting new pages after 50 minutes by itself. The last lines say how many look-alikes it caught and how many real notices it doubted. If it stops early, run the `nohup` line again: it carries on.
+qwen3:32b can't see images, so it gets the text of page 1, read by Tesseract on the Mac and already in the kit. It's asked only about the pages gemma3:4b called a notice: the look-alikes first, then the real notices. Thinking is switched off. It stops starting new pages after 50 minutes by itself. The last lines say how many look-alikes and how many real notices it would flag for a caseworker. A doubt from the second opinion is only ever a caseworker flag, never a warning for the applicant. If it stops early, run the `nohup` line again: it carries on.
 
 ## B, the app on the Spark (only with the organizer's OK)
 
@@ -121,5 +125,6 @@ To stop A3 before packing: `pkill -f second.py`. The answers so far are kept.
 2. Do files stay in my account until Nov 12?
 3. On Nov 12: same account, same models, and can the Spark's screen go to the projector?
 4. How do the judges score Spark use when students get only the chat and the API?
+5. How many requests does the Spark's Ollama work on at once (`OLLAMA_NUM_PARALLEL`), and how many models can it keep loaded (`OLLAMA_MAX_LOADED_MODELS`)? A request can't set or read these, and the speed numbers depend on them.
 
 Write the answers in `results/notes.txt`.

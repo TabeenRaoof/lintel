@@ -9,7 +9,7 @@ from lintel.verification.contract import (
     Source,
     applicant_issues,
 )
-from lintel.verification.decide import decide_issues, verify_document
+from lintel.verification.decide import add_second_opinion, decide_issues, verify_document
 
 SLOT_2024 = {2024}
 
@@ -205,3 +205,20 @@ def test_a_model_noa_with_no_noa_page_found_passes_but_is_flagged():
 
 def test_a_model_noa_whose_pages_plain_code_found_is_not_flagged():
     assert decide_issues(good_noa(source=Source.VLM), SLOT_2024).issues == []
+
+
+# --- A second opinion (decision 71) ---
+
+
+def test_a_second_opinion_that_doubts_only_flags_for_the_caseworker():
+    result = add_second_opinion(decide_issues(good_noa(), SLOT_2024), DocumentClass.OTHER)
+    assert result.issues == [Issue.SECOND_OPINION_DOUBT]
+    assert applicant_issues(result) == []  # never a warning for the applicant
+
+
+def test_a_second_opinion_never_touches_a_warned_or_agreed_document():
+    t4 = decide_issues(good_noa(document_class=DocumentClass.OTHER_CRA), SLOT_2024)
+    assert add_second_opinion(t4, DocumentClass.OTHER).issues == [Issue.NOT_NOA]
+    agreed = decide_issues(good_noa(), SLOT_2024)
+    assert add_second_opinion(agreed, DocumentClass.REASSESSMENT).issues == []
+    assert add_second_opinion(agreed, None).issues == []  # no answer: nothing added

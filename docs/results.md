@@ -192,8 +192,16 @@ Seconds are the median wait per page. No errors in any run.
 
 - **The Mac tops out at about 28–30 pages a minute,** with Ollama working on 4 requests at once: about a fifth more than one at a time. Letting it take 16 at once doesn't add more. With 16 people at once, each waits about 35 seconds.
 - **Ollama's own context size matters on 32 GB.** Left to choose (32,768 tokens per request), 16 at a time reserved a 524,288-token context, and the Mac slowed to 8–19 pages a minute (2 rounds). With 4,096 tokens per request (a request uses under 1,000) it behaved. That run isn't in the table.
-- **Round 2 was slower than round 1 in every run,** by up to a third: most likely the Mac heating up. In the default run, Claude's own lint and test runs also overlapped round 2. That's why each level is reported as a range.
-- The Spark's numbers come from session 2 (decision 71). They're compared with the middle column, the Mac's best.
+- **Round 2 was slower than round 1 in every run:** most likely the Mac heating up. In the default run, Claude's own lint and test runs also overlapped round 2. That's why each level is reported as a range. Over all levels together (sustained throughput, `load.py`'s round-by-round lines):
+
+| Ollama setting | Round 1 | Round 2 | Change |
+| --- | --- | --- | --- |
+| Default (1 at a time) | 24.2 pages/min | 18.8 | −22% |
+| 4 at a time, 4,096-token context | 28.5 | 25.9 | −9% |
+| 16 at a time, 4,096-token context | 26.9 | 22.3 | −17% |
+| 16 at a time, Ollama's own context | 16.7 | 12.1 | −28% |
+- **The context is now set by each request** (`num_ctx` 4,096 in the app's settings; decision 71, Nov 4 review), so the Spark runs the same way whatever its server is set to. Checked on the Mac with Ollama 4 at a time and no server-side context setting: 29.6–29.9 pages a minute at 4 at once, 28.7–29.1 at 16 (median wait 32.5–33.2 s), the same as the server-side setting above; round 2 lost only 1%. On 40 pages the answers kept the same document type on all 40 and the same tax year on all 24 notices; two non-document photos got a different (ignored) year and description.
+- The Spark's numbers come from session 2 (decision 71). They're compared with the Mac's best: about 28–30 pages a minute.
 
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 

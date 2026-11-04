@@ -249,3 +249,15 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 **For Tabeen (Nov 4 session)**
 - Upload the new `data/spark-s2/lintel-s2.zip` to Google Drive (it replaces yesterday's).
 - Batch 2 print pack (Tabeen chose 20 documents, Nov 4): built in `data/print-2/` (45 pages; every clean PDF gets its expected result). Print and photograph it (runbook section 7, "Batch 2"); Claude doesn't open the photos before scoring.
+
+## 2026-11-04 (night): Tabeen's review before session 2
+
+**Done**
+- **Second opinion's text:** the word "specimen" is taken out in code (`make_kit.without_specimen`: the stamp, "Specimen notice", "Specimen slip", "(Specimen)" and OCR's broken forms; 414 of 616 page texts had it, none has it now). The extra prompt line is gone.
+- **Second opinion = caseworker flag only:** `second_opinion_doubt` and `decide.add_second_opinion`; `score.py --second` applies it on the Mac and prints how many applicant warnings changed (must be 0). Tests.
+- **Context in every request:** `num_ctx` 4,096 in `vlm.CHAT_SETTINGS`, used by the upload check, the batch page sorter and the whole Spark kit. Mac check: same speed as the server-side setting (about 29–30 pages a minute at 4 or more at once); same type on 40/40 pages, same year on 24/24 notices.
+- **Organizer question 5:** how many requests the Spark's Ollama works on at once, recorded with `load.py --note` or in `results/notes.txt`. `load.py` also keeps what the server reports about the loaded model (`/api/ps`).
+- **Round 1 against round 2:** `load.py` prints and saves sustained throughput per round (`by_round`); the Mac's are in results.md (−1% to −28%).
+- **Spark slide:** two drafts, "it scales" and "it doesn't scale", with a proposed rule for which one applies ([spark-slide.md](spark-slide.md)).
+- Kit rebuilt and zipped again. 191 Python tests pass.
+

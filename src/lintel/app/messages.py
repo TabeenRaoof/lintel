@@ -53,6 +53,7 @@ CASEWORKER_LABELS = {
     Issue.EXTRA_PAGES: "File also contains non-NOA pages",
     Issue.CHECK_FAILED: "Automatic check failed; review manually",
     Issue.MODEL_ONLY_NOA: "Only the model saw an NOA; the text check found no NOA page",
+    Issue.SECOND_OPINION_DOUBT: "A second model doubts this is an NOA",
 }
 
 

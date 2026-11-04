@@ -2,11 +2,16 @@
 Spark session 2, optional, at most an hour (decision 71): does qwen3:32b, reading page 1's text,
 catch the look-alikes gemma3:4b called a notice, without doubting the real notices?
 
+A doubt would only ever add a caseworker flag, never a warning for the applicant (warn, don't
+block; decide.add_second_opinion). If it doubts a real notice, a person looks, and the applicant
+isn't harmed. The real scoring, with that rule applied, is score.py --second on the Mac.
+
     python3 second.py                     # after ask.py has finished
     python3 second.py --score-only        # the score again, without asking anything
 
 qwen3:32b can't see images, so it gets page 1's text, as the app's rules read it on the Mac: the
-PDF's own text where there is one, else Tesseract (version in check/second.json). It's asked only
+PDF's own text where there is one, else Tesseract (version in check/second.json), with the word
+"specimen" taken out, since only synthetic pages carry it (make_kit.py). It's asked only
 about the pages gemma3:4b called a notice in results/answers-gemma3_4b.jsonl, since those are the
 only ones a second opinion could stop.
 
@@ -14,7 +19,8 @@ The look-alikes go first, then the real notices in random order: the look-alikes
 what the hour is for. No new page starts after --minutes (default 50), so if time runs out, the
 real notices asked are a random sample; the score says how many were asked.
 
-Thinking is off (`think: false`, and Qwen3's own /no_think switch at the end of the message);
+Each request sets its own 4,096-token context, like the app's. Thinking is off (`think: false`,
+and Qwen3's own /no_think switch at the end of the message);
 each answer records whether the model reasoned anyway. Writes results/second-<model>.jsonl as it
 goes (run it again to carry on where it stopped) and results/second-<model>.meta.json.
 """
@@ -77,10 +83,10 @@ def score(pages: list[dict], first_answers: list[dict], rows: list[dict]) -> lis
         answered = [row for row in rows if row["id"] in group and not row["error"]]
         answers = Counter(said(row["content"]) for row in answered)
         not_notice = sum(count for name, count in answers.items() if name not in NOTICES)
-        verb = "caught" if not is_notice else "doubted"
         lines.append(
             f"{label} the first model called a notice: {len(group)}, asked {len(answered)}, "
-            f"{verb} {not_notice} (said {dict(sorted(answers.items(), key=str))})"
+            f"would flag {not_notice} for a caseworker (said "
+            f"{dict(sorted(answers.items(), key=str))})"
         )
     errors = sum(bool(row["error"]) for row in rows)
     thought = sum(bool(row.get("thought")) for row in rows)

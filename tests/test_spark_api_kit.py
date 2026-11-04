@@ -247,7 +247,10 @@ def test_load_measures_every_level_twice_and_reports_the_ranges(tmp_path, capsys
     assert [(line["at_once"], line["rounds"]) for line in result["ranges"]] == [(1, 2), (2, 2)]
     low, high = result["ranges"][0]["pages_per_minute"]
     assert 0 < low <= high and result["note"] == "test"
-    assert "ranges over the rounds" in capsys.readouterr().out
+    assert [line["round"] for line in result["by_round"]] == [1, 2]
+    assert result["by_round"][0]["pages"] == 24  # 12 + 12 pages, no errors
+    out = capsys.readouterr().out
+    assert "ranges over the rounds" in out and "round by round" in out
 
 
 class FakeTextOllama(BaseHTTPRequestHandler):
@@ -299,12 +302,41 @@ def test_the_second_opinion_reads_the_text_of_the_pages_the_first_model_passed(
     assert "images" not in first_message and first_message["content"].endswith("/no_think")
     assert {body["model"] for body in bodies} == {"qwen3:32b"}
     assert all(body["think"] is False for body in bodies)  # thinking off for qwen3
+    assert all(body["options"]["num_ctx"] == 4096 for body in bodies)
     assert bodies[0]["format"] == CHAT_SETTINGS["format"]
     saved = (results / "second-qwen3_32b.jsonl").read_text().splitlines()
     assert [json.loads(line)["id"] for line in saved] == ["d1", "d0"]  # the look-alike first
     assert "test-key" not in "".join(saved) + (results / "second-qwen3_32b.meta.json").read_text()
     out = capsys.readouterr().out
-    assert "look-alikes the first model called a notice: 1, asked 1, caught 1" in out
-    assert "real notices the first model called a notice: 1, asked 1, doubted 1" in out
+    assert "look-alikes the first model called a notice: 1, asked 1, would flag 1 for a" in out
+    assert "real notices the first model called a notice: 1, asked 1, would flag 1 for a" in out
     second_json = json.loads((folder / "second.json").read_text())
     assert second_json["tesseract"] and "{text}" in second_json["prompt"]
+
+
+def test_the_word_specimen_never_reaches_the_text_model():
+    make_kit = load_module("make_kit")
+    page = "SPECIMEN\nCommissioner of Revenue (Specimen)\n‘Specimen notice 7\npecimen slip\nSpecial"
+    assert make_kit.without_specimen(page) == "Commissioner of Revenue\nnotice 7\nslip\nSpecial"
+    assert "specimen" not in make_kit.TEXT_PROMPT.lower()  # no prompt line about the stamp
+
+
+def test_the_second_opinion_adds_caseworker_flags_and_never_a_warning():
+    score = load_module("score")
+    noa = {"backend": "replay", "source": "vlm", "document_class": "noa", "issues": []}
+    rows = [  # what the first model passed, and one it warned about
+        {"item_id": "letter", "should_pass": False, "applicant_warned": False, "result": noa},
+        {"item_id": "real", "should_pass": True, "applicant_warned": False, "result": noa},
+        {"item_id": "unasked", "should_pass": True, "applicant_warned": False, "result": noa},
+        {
+            "item_id": "t4",
+            "should_pass": False,
+            "applicant_warned": True,
+            "result": {**noa, "document_class": "other_cra", "issues": ["not_noa"]},
+        },
+    ]
+    second = {"letter": DocumentClass.OTHER, "real": DocumentClass.OTHER, "t4": DocumentClass.OTHER}
+    lines = score.second_opinion_lines(rows, second, "qwen3_32b")
+    assert lines[1].endswith("let through: 1, asked 1, flagged for the caseworker 1")
+    assert lines[2].endswith("passed: 2, asked 1, flagged for the caseworker 1")
+    assert lines[3] == "- applicant warnings changed: 0 (must be 0)"

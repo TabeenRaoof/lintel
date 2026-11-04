@@ -76,6 +76,9 @@ class Issue(StrEnum):
     # The model says NOA, but plain code found no NOA page, so nothing checked the pages
     # (decision 55, option C): it passes, and a person looks.
     MODEL_ONLY_NOA = "model_only_noa"
+    # A second model doubts that a document the check passed as an NOA is one (decision 71).
+    # Only ever a caseworker flag: a second opinion never warns or blocks the applicant.
+    SECOND_OPINION_DOUBT = "second_opinion_doubt"
 
 
 APPLICANT_ISSUES = {
@@ -91,6 +94,7 @@ CASEWORKER_ONLY_ISSUES = {
     Issue.EXTRA_PAGES,
     Issue.CHECK_FAILED,
     Issue.MODEL_ONLY_NOA,
+    Issue.SECOND_OPINION_DOUBT,
 }
 
 

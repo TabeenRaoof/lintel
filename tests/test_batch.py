@@ -283,6 +283,7 @@ def test_vision_classifier_asks_once_per_page_with_the_v2_schema(tmp_path):
 
     assert len(requests) == 2  # one per page
     assert requests[0]["format"] == PAGE_SCHEMA and requests[0]["think"] is False
+    assert requests[0]["options"]["num_ctx"] == 4096  # set by the request on every machine
     assert len(requests[0]["messages"][0]["images"]) == 1
     assert [(p.page_in_file, p.doc_type) for p in pages] == [
         (1, PageType.HOUSING_LETTER),

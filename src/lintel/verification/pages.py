@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field, model_validator
 from lintel.verification import ocr, rules
 from lintel.verification.text_layer import MAX_PAGES, MIN_WORDS_FOR_TEXT_LAYER, read_pdf_pages
 from lintel.verification.vlm import (
+    CHAT_SETTINGS,
     DEFAULT_OLLAMA_URL,
     IMAGE_MAX_SIDE,
     YEAR_MAX,
@@ -274,11 +275,8 @@ class VisionPageClassifier:
                         "images": [base64.b64encode(jpeg).decode("ascii")],
                     }
                 ],
-                "format": PAGE_SCHEMA,
-                "think": False,  # decision 50
-                "stream": False,
-                "options": {"temperature": 0, "num_predict": 120},
-                "keep_alive": "15m",
+                **CHAT_SETTINGS,  # thinking off (decision 50), the 4,096-token context...
+                "format": PAGE_SCHEMA,  # ...with this classifier's own answer shape
             },
         )
         response.raise_for_status()

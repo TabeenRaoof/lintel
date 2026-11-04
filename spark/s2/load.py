@@ -16,6 +16,11 @@ which sends every page.
 Writes results/load-<model>-<date and time>.json (a new file each run) and prints pages per minute
 and seconds per page (median, 95th percentile) for each level and round, then the ranges.
 
+Each request sets its own 4,096-token context (the app's settings, check/request.json), so the
+Spark runs the way the Mac's fair baseline did whatever its server is configured with. How many
+requests the server works on at once (OLLAMA_NUM_PARALLEL) can't be set or read by a request:
+ask the organizer and record it with --note.
+
 The Spark is shared: someone else using it during the run slows it down. Start and end times
 are recorded; run it again if the numbers look odd.
 """
@@ -30,7 +35,16 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import SPARK_URL, ask_once, get_key, load_set, percentile, safe_name, server_details
+from common import (
+    SPARK_URL,
+    ask_once,
+    call,
+    get_key,
+    load_set,
+    percentile,
+    safe_name,
+    server_details,
+)
 
 HERE = Path(__file__).parent
 
@@ -77,6 +91,27 @@ def ranges(lines: list[dict], levels: list[int]) -> list[dict]:
     return summary
 
 
+def by_round(lines: list[dict]) -> list[dict]:
+    """
+    Pages a minute over each whole round, every level together: sustained throughput. A machine
+    that heats up or gets busier answers fewer pages in round 2 (the Mac: up to a third fewer).
+    """
+    rounds = []
+    for number in sorted({line["round"] for line in lines}):
+        mine = [line for line in lines if line["round"] == number]
+        pages = sum(line["requests"] - line["errors"] for line in mine)
+        wall = sum(line["wall_seconds"] for line in mine)
+        rounds.append(
+            {
+                "round": number,
+                "pages": pages,
+                "wall_seconds": round(wall, 1),
+                "pages_per_minute": round(pages / wall * 60, 1) if wall else None,
+            }
+        )
+    return rounds
+
+
 def shown(span: list[float] | None) -> str:
     return "-" if span is None else f"{span[0]}-{span[1]}"
 
@@ -117,6 +152,13 @@ def main(argv: list[str] | None = None) -> None:
     if warm["error"]:
         raise SystemExit(f"The warm-up request failed: {warm['error']}")
     print(f"warm-up {warm['seconds']:.1f} s (includes loading the model if it wasn't loaded)")
+    # How the server runs the model now (memory, context). How many requests it works on at once
+    # is a server setting no request can change or read: ask the organizer and use --note.
+    try:
+        loaded = call(args.url, key, "/api/ps").get("models", [])
+        result["loaded"] = [entry for entry in loaded if entry.get("name") == args.model]
+    except Exception as exc:
+        result["loaded"] = f"unknown ({type(exc).__name__})"
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out_path = Path(args.out_dir) / f"load-{safe_name(args.model)}-{stamp}.json"
@@ -130,6 +172,7 @@ def main(argv: list[str] | None = None) -> None:
             start += size
             result["levels"].append(line)
             result["ranges"] = ranges(result["levels"], args.levels)
+            result["by_round"] = by_round(result["levels"])
             result["finished"] = time.strftime("%F %T")
             out_path.write_text(json.dumps(result, indent=2))  # saved after every level
             print(
@@ -149,6 +192,17 @@ def main(argv: list[str] | None = None) -> None:
             f" {shown(line['pages_per_minute']):>12} {shown(line['median_seconds']):>12}"
             f" {shown(line['p95_seconds']):>12}"
         )
+    if args.repeats > 1:
+        print("\nround by round, every level together (sustained throughput):")
+        first = result["by_round"][0]["pages_per_minute"]
+        for line in result["by_round"]:
+            change = ""
+            if line["round"] > 1 and first and line["pages_per_minute"] is not None:
+                change = f"  ({(line['pages_per_minute'] / first - 1) * 100:+.0f}% against round 1)"
+            print(
+                f"  round {line['round']}: {line['pages_per_minute']} pages/min "
+                f"({line['pages']} pages in {line['wall_seconds']} s){change}"
+            )
     print(f"saved to {out_path}")
 
 

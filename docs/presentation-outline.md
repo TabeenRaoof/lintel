@@ -53,5 +53,5 @@ On a held-out synthetic test set (600 uploads; thresholds tuned on a separate de
 
 ## 6. DGX Spark (30 s)
 
-- What ran on the Spark: the large-model evaluation on ~600 synthetic images, resumable across one-hour slots.
-- What was measured: seconds per image, parallel throughput, 32B vs the alternative. *(fill in)*
+- Students get the Spark's chat and API only (decision 70), so its role is the office's shared model server on site, measured in session 2 (Nov 4): pages per minute as requests pile up, against the Mac's best.
+- Two drafted versions of the slide, "it scales" and "it doesn't scale", with the rule that picks one: [spark-slide.md](spark-slide.md). Filled in from session 2's numbers.

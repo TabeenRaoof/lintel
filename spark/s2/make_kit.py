@@ -19,6 +19,7 @@ gitignored, so the kit is never committed. The app's code holds no secrets (guar
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -48,8 +49,6 @@ SETS = {"test": Path("data/test/manifest.jsonl"), "print": Path("data/print/mani
 
 
 # For second.py: the image prompt's questions, asked about page 1's text (decision 71, optional).
-# The SPECIMEN line is new: on text, the stamp is just a word, and a model could take "specimen"
-# to mean "not a real notice", which real uploads never carry.
 TEXT_PROMPT = """You check documents uploaded to a Canadian housing application portal.
 Below is the text of page 1 of an upload, read by text recognition, so it may have errors.
 Answer in JSON with these fields:
@@ -61,14 +60,25 @@ Answer in JSON with these fields:
 - tax_year: the year printed next to the label "Tax year", as a number, or null. Not the "Date
   issued" year, and not any other year on the page.
 - confidence: how sure you are, from 0 to 1.
-The word SPECIMEN marks a test document; ignore it.
 
 Page text:
 <<<
 {text}
 >>>
 /no_think"""
-TEXT_MAX_CHARS = 6000  # about 1,500 tokens: fits the server's context, whatever it is set to
+TEXT_MAX_CHARS = 6000  # about 1,500 tokens, well inside the 4,096-token context of each request
+
+# The word "specimen" exists only on synthetic pages: the stamp, "Specimen notice" where a real
+# notice prints its form code, "Specimen slip", "Commissioner of Revenue (Specimen)". A real upload
+# never carries it, so it's taken out of the text before a text model reads it; otherwise the
+# result would depend on something production never sends. Also OCR's broken forms of it
+# ("pecimen", "Speci", a stray quote or bracket around it).
+SPECIMEN_WORD = re.compile(r"[‘'(]*\b(?:s?pecimen|speci)\b[)’']*", re.IGNORECASE)
+
+
+def without_specimen(text: str) -> str:
+    lines = (" ".join(SPECIMEN_WORD.sub(" ", line).split()) for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
 
 
 def page_one_text(files: list[Path]) -> str:
@@ -86,9 +96,10 @@ def write_texts(items: list[tuple[str, list[Path]]], check: Path) -> None:
     """check/texts.jsonl and check/second.json, for second.py."""
     with ThreadPoolExecutor(max_workers=4) as pool:  # Tesseract runs as separate programs
         texts = list(pool.map(page_one_text, [files for _, files in items]))
+    cleaned = [without_specimen(text) for text in texts]
     rows = [
         {"id": item_id, "text": text[:TEXT_MAX_CHARS], "cut": len(text) > TEXT_MAX_CHARS}
-        for (item_id, _), text in zip(items, texts, strict=True)
+        for (item_id, _), text in zip(items, cleaned, strict=True)
     ]
     (check / "texts.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     tesseract = str(pytesseract.get_tesseract_version())
@@ -99,6 +110,7 @@ def write_texts(items: list[tuple[str, list[Path]]], check: Path) -> None:
         f"{tesseract}",
         "tesseract": tesseract,
         "max_chars": TEXT_MAX_CHARS,
+        "specimen_removed_from": sum(a != b for a, b in zip(texts, cleaned, strict=True)),
     }
     (check / "second.json").write_text(json.dumps(second, indent=2))
 

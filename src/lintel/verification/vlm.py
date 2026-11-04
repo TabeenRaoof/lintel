@@ -108,7 +108,11 @@ CHAT_SETTINGS = {
     # qwen2.5vl:7b).
     "think": False,
     "stream": False,
-    "options": {"temperature": 0, "num_predict": 120},
+    # num_ctx: a 4,096-token context for each request, set in the request itself, so every
+    # machine runs the same way whatever its server is configured with (decision 71). A request
+    # uses under 1,000 tokens (Gemma 4: 569 for the image). Left to Ollama, the context was
+    # 32,768 tokens per request, and 16 at once reserved 524,288 tokens and slowed the 32 GB Mac.
+    "options": {"temperature": 0, "num_predict": 120, "num_ctx": 4096},
     "keep_alive": "15m",
 }
 

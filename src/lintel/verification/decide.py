@@ -114,6 +114,20 @@ def decide_issues(result: CheckResult, accepted_years: set[int] | frozenset[int]
     return result
 
 
+def add_second_opinion(result: CheckResult, second_class: DocumentClass | None) -> CheckResult:
+    """
+    A second model's answer on a document the check called an NOA (decision 71: qwen3:32b on the
+    page's text). It can only add a caseworker flag, never an applicant warning or a block, in
+    keeping with warn, don't block: if it doubts a real notice, a person looks and the applicant
+    isn't harmed. No answer (an error) adds nothing.
+    """
+    doubts = second_class is not None and second_class not in NOA_CLASSES
+    if result.document_class in NOA_CLASSES and doubts:
+        if Issue.SECOND_OPINION_DOUBT not in result.issues:
+            result.issues.append(Issue.SECOND_OPINION_DOUBT)
+    return result
+
+
 def verify_document(
     verifier: Verifier,
     files: list[Path],
