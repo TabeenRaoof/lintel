@@ -248,4 +248,4 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 
 **For Tabeen (Nov 4 session)**
 - Upload the new `data/spark-s2/lintel-s2.zip` to Google Drive (it replaces yesterday's).
-- Batch 2 print pack: its size and mix to decide before it's built.
+- Batch 2 print pack (Tabeen chose 20 documents, Nov 4): built in `data/print-2/` (45 pages; every clean PDF gets its expected result). Print and photograph it (runbook section 7, "Batch 2"); Claude doesn't open the photos before scoring.

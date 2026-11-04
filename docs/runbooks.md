@@ -209,3 +209,17 @@ Photos of printed synthetic documents test the checks on a real phone camera, re
      --backend vlm:gemma4:12b-it-q4_K_M --out eval_results/print-gemma.jsonl \
      --report-out eval_results/print-gemma.md
    ```
+
+### Batch 2: the honest test (decision 57)
+
+Batch 1 is the development set: Claude looked at it and fixes the photo reading with it. Batch 2 is scored **before anyone looks at it**, and never goes into training. 20 documents, 45 pages: 15 NOAs and reassessments that should pass, a wrong-year NOA, page 1 only, a T4, a housing-office letter and a GST/HST "Notice of assessment". Its own seed, so none of its pages appear in batch 1.
+
+1. Already built in `data/print-2/` for the same application date as batch 1 (slots for 2024 and 2025). `data/print-2/README.md` lists the documents; every clean PDF gets its expected result. To rebuild it the same: `uv run python -m lintel.generator.print_pack build --batch 2 --application-date 2026-10-31`.
+2. Print `data/print-2/print-pack.pdf` as in step 2 above. Each page shows "Print pack 2, P01" to "P20", so it can't be mixed up with batch 1's pages.
+3. Take the photos as in steps 3 and 4 above, except that **Claude doesn't open these photos** until batch 2 has been scored. Vary the conditions as much as with batch 1.
+4. Put each document's photos in `data/print-2/photos/P01/` to `P20/` (already created), then write the manifest:
+   ```bash
+   uv run python -m lintel.generator.print_pack manifest data/print-2
+   ```
+   Its items are named `print2-...`, so they never mix with batch 1's.
+5. Tell Claude the photos are in. Before scoring, Claude commits the evaluation code and the rules as they are and records that commit with the results; nothing changes between the freeze and the score. Then the rules and Gemma 4 12B run on `data/print-2/manifest.jsonl` (`eval_results/print2-rules.jsonl`, `eval_results/print2-gemma.jsonl`).

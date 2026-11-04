@@ -7,6 +7,10 @@ checks meet a real camera, real paper and real light without any real NOA (guard
     # data/print/photos/P01/, P02/, ... (runbook section 7), then:
     uv run python -m lintel.generator.print_pack manifest data/print
 
+    # batch 2, the honest test (decision 57): its own documents and seed, in data/print-2
+    uv run python -m lintel.generator.print_pack build --batch 2
+    uv run python -m lintel.generator.print_pack manifest data/print-2
+
 Every page carries the SPECIMEN stamp like everything the generator makes, plus a small
 "Print pack P07" label in the bottom margin so printed pages can be sorted. The true answer for
 each document is written to pack.json when the pack is built, so the manifest matches what was
@@ -70,6 +74,40 @@ PLAN = [
     ("gst_noa_trap", 1, "B"),
 ]
 
+# Batch 2 (decision 57): the honest test of the photo reading, printed and photographed after the
+# fixes made on batch 1, and scored before anyone looks at it. 20 documents, 15 of them notices
+# (Tabeen, Nov 3), 45 printed pages, a new seed. Same hard negatives as batch 1.
+SEED_2 = 1104
+PLAN_2 = [
+    ("noa", 3, "B"),
+    ("noa", 2, "A"),
+    ("reassessment", 3, "B"),
+    ("noa", 4, "A"),
+    ("noa", 2, "B"),
+    ("reassessment", 2, "A"),
+    ("noa", 3, "A"),
+    ("noa", 3, "B"),
+    ("reassessment", 3, "A"),
+    ("noa", 2, "A"),
+    ("noa", 3, "B"),
+    ("reassessment", 2, "B"),
+    ("noa", 2, "B"),
+    ("noa", 2, "A"),
+    ("reassessment", 3, "B"),
+    ("wrong_year", 2, "B"),
+    ("page1_only", 4, "A"),  # four pages drawn, only page 1 printed
+    ("t4", 1, "B"),
+    ("agency_letter", 1, "B"),
+    ("gst_noa_trap", 1, "A"),
+]
+BATCHES = {1: (PLAN, SEED), 2: (PLAN_2, SEED_2)}
+
+
+def id_prefix(batch: int) -> str:
+    """Manifest ids: "print-..." for batch 1 (as before), "print2-..." for batch 2."""
+    return "print" if batch == 1 else f"print{batch}"
+
+
 # The same kind names as the synthetic test set, so reports line up (metrics.item_kind).
 ID_KIND = {"noa": "positive", "reassessment": "positive"}
 
@@ -91,9 +129,9 @@ class PackDocument:
     tags: list[str]
 
 
-def _label(document: pymupdf.Document, doc_id: str) -> None:
+def _label(document: pymupdf.Document, doc_id: str, batch: int = 1) -> None:
     """A small grey label in the bottom margin, clear of the content and of printers' edges."""
-    text = f"Print pack {doc_id}"
+    text = f"Print pack {doc_id}" if batch == 1 else f"Print pack {batch}, {doc_id}"
     x = PAGE_WIDTH - 40 - pymupdf.get_text_length(text, fontname="helv", fontsize=7)
     for page in document:
         page.insert_text((x, 770), text, fontsize=7, fontname="helv", color=(0.4, 0.4, 0.4))
@@ -152,27 +190,29 @@ def _draw(kind, pages, slot, application_year, rng, fake) -> tuple[pymupdf.Docum
     }
 
 
-def build_pack(out_dir: Path, application_date: date, seed: int = SEED) -> list[PackDocument]:
+def build_pack(out_dir: Path, application_date: date, batch: int = 1) -> list[PackDocument]:
     """
     Write print-pack.pdf (every document, in order, ready to print), pack.json (the true
     answers) and an empty photo folder per document. Returns the documents.
     """
+    plan, seed = BATCHES[batch]
     rng, fake = random.Random(seed), make_faker(seed)
     slots = {slot.slot: slot for slot in required_slots(application_date)}
     out_dir.mkdir(parents=True, exist_ok=True)
     combined = pymupdf.open()
     pack: list[PackDocument] = []
 
-    for number, (kind, pages, slot_name) in enumerate(PLAN, start=1):
+    for number, (kind, pages, slot_name) in enumerate(plan, start=1):
         doc_id = f"P{number:02d}"
         document, truth = _draw(kind, pages, slots[slot_name], application_date.year, rng, fake)
-        _label(document, doc_id)
+        _label(document, doc_id, batch)
         pack.append(PackDocument(id=doc_id, pages=document.page_count, **truth))
         combined.insert_pdf(document)
         (out_dir / "photos" / doc_id).mkdir(parents=True, exist_ok=True)
 
     save_pdf(combined, out_dir / "print-pack.pdf")  # refuses an unstamped page
     record = {
+        "batch": batch,
         "application_date": application_date.isoformat(),
         "seed": seed,
         "documents": [asdict(document) for document in pack],
@@ -214,12 +254,14 @@ def check_clean(out_dir: Path, pack: list[PackDocument]) -> list[str]:
     return lines
 
 
-def _manifest_item(document: PackDocument, files: list[str], label: str | None) -> ManifestItem:
+def _manifest_item(
+    document: PackDocument, files: list[str], label: str | None, batch: int = 1
+) -> ManifestItem:
     kind = ID_KIND.get(document.kind, document.kind).replace("_", "-")
     take = f"_{re.sub(r'[^A-Za-z0-9]+', '_', label)}" if label else ""
     unreadable = bool(label) and "unreadable" in label.lower()
     return ManifestItem(
-        id=f"print-{kind}-{document.id}{take}",
+        id=f"{id_prefix(batch)}-{kind}-{document.id}{take}",
         files=files,
         dataset=Dataset(document.dataset),
         input_type=InputType.PHOTO,
@@ -228,7 +270,12 @@ def _manifest_item(document: PackDocument, files: list[str], label: str | None) 
         true_complete=document.true_complete,
         true_readable=not unreadable,
         accepted_years=document.accepted_years,
-        tags=[*document.tags, "printed_photo", *([f"take:{label}"] if label else [])],
+        tags=[
+            *document.tags,
+            "printed_photo",
+            f"print_batch:{batch}",
+            *([f"take:{label}"] if label else []),
+        ],
     )
 
 
@@ -244,6 +291,7 @@ def photo_manifest(pack_dir: Path) -> tuple[list[dict], list[str]]:
     photos). Raises ValueError for anything that would make the true answer wrong.
     """
     record = json.loads((pack_dir / "pack.json").read_text())
+    batch = record.get("batch", 1)  # batch 1's pack.json was written before batches existed
     documents = {d["id"]: PackDocument(**d) for d in record["documents"]}
     rows, problems, photographed = [], [], set()
 
@@ -281,7 +329,7 @@ def photo_manifest(pack_dir: Path) -> tuple[list[dict], list[str]]:
             )
             continue
         relative = [str(f.relative_to(pack_dir)) for f in files]
-        rows.append(_manifest_item(document, relative, match[2]).model_dump(mode="json"))
+        rows.append(_manifest_item(document, relative, match[2], batch).model_dump(mode="json"))
         photographed.add(document.id)
 
     if problems:
@@ -293,7 +341,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m lintel.generator.print_pack")
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="write the PDF to print and the true answers")
-    build.add_argument("--out", type=Path, default=Path("data/print"))
+    build.add_argument("--batch", type=int, choices=sorted(BATCHES), default=1)
+    build.add_argument("--out", type=Path, help="default data/print, or data/print-2 for batch 2")
     build.add_argument(
         "--application-date",
         type=date.fromisoformat,
@@ -306,11 +355,23 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.command == "build":
         application_date = args.application_date or application_date_now()
-        pack = build_pack(args.out, application_date)
+        args.out = args.out or Path("data/print" if args.batch == 1 else f"data/print-{args.batch}")
+        pack = build_pack(args.out, application_date, args.batch)
         table = check_clean(args.out, pack)
+        title = "Print pack" if args.batch == 1 else f"Print pack, batch {args.batch}"
+        honest = (
+            [
+                "This batch is the honest test (decision 57): it is scored before anyone looks at "
+                "the photos, and it never goes into training.",
+                "",
+            ]
+            if args.batch != 1
+            else []
+        )
         readme = [
-            "# Print pack (synthetic, SPECIMEN-stamped)",
+            f"# {title} (synthetic, SPECIMEN-stamped)",
             "",
+            *honest,
             f"For an application dated {application_date.isoformat()}. Print `print-pack.pdf` "
             "single-sided at actual size (100%), photograph each document, and put its photos "
             "in `photos/<document>/` (runbook section 7). Each page is labelled with its "

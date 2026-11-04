@@ -118,3 +118,47 @@ def test_manifest_refuses_photos_with_a_location(pack_dir):
     photos(pack_dir / "photos" / "P01", 2, exif=exif)
     with pytest.raises(ValueError, match="location data"):
         photo_manifest(pack_dir)
+
+
+# --- Batch 2: the honest test (decision 57) ---
+
+
+@pytest.fixture(scope="module")
+def built_2(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("print-2")
+    return folder, build_pack(folder, date(2026, 11, 12), batch=2)
+
+
+def test_batch_2_has_20_documents_15_of_them_notices_all_stamped_and_labelled(built, built_2):
+    folder, pack = built_2
+    assert len(pack) == 20
+    # 15 notices that should pass, like batch 1's 11; the wrong-year and page-1-only NOAs are
+    # among the 5 that should get a warning.
+    assert sum(d.kind in ("noa", "reassessment") for d in pack) == 15
+    assert {d.kind for d in pack} >= {"wrong_year", "page1_only", "t4", "agency_letter"}
+    with pymupdf.open(folder / "print-pack.pdf") as document:
+        assert document.page_count == sum(d.pages for d in pack) == 45
+        start = 0
+        for item in pack:
+            for page in document.pages(start, start + item.pages):
+                assert page_is_stamped(page)
+                assert f"Print pack 2, {item.id}" in page.get_text()  # never mixed with batch 1
+            start += item.pages
+    record = json.loads((folder / "pack.json").read_text())
+    assert (
+        record["batch"] == 2
+        and record["seed"] != json.loads((built[0] / "pack.json").read_text())["seed"]
+    )
+
+
+def test_batch_2_clean_pdfs_get_their_expected_results(built_2):
+    folder, pack = built_2
+    assert not [line for line in check_clean(folder, pack) if "DIFFERENT" in line]
+
+
+def test_batch_2_ids_never_collide_with_batch_1(built_2, tmp_path):
+    copy = tmp_path / "print-2"
+    shutil.copytree(built_2[0], copy)
+    photos(copy / "photos" / "P01", built_2[1][0].pages)
+    [row], _ = photo_manifest(copy)
+    assert row["id"] == "print2-positive-P01" and "print_batch:2" in row["tags"]
