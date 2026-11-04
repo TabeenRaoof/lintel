@@ -1,6 +1,6 @@
 """
-Shared by ask.py and load.py (Spark session 2). Python's standard library only: nothing can be
-installed on the Spark.
+Shared by ask.py, load.py and second.py (Spark session 2). Python's standard library only:
+nothing can be installed on the Spark.
 
 The Spark's models answer only on the Spark itself, through Open WebUI, which passes Ollama's own
 API through at http://localhost:8080/ollama and wants the key from Settings > Account. The same
@@ -60,14 +60,21 @@ def chat_body(model: str, settings: dict, jpeg: bytes) -> dict:
 
 def ask_once(url: str, key: str | None, model: str, settings: dict, jpeg: bytes) -> dict:
     """One page: the model's answer and the seconds it took, or the error. Never raises."""
+    return send_chat(url, key, chat_body(model, settings, jpeg))
+
+
+def send_chat(url: str, key: str | None, body: dict) -> dict:
+    """One chat request: the answer and the seconds it took, or the error. Never raises."""
     start = time.perf_counter()
     try:
-        answer = call(url, key, "/api/chat", chat_body(model, settings, jpeg))
+        answer = call(url, key, "/api/chat", body)
         record = {
             "content": answer["message"]["content"],
             "error": None,
             "prompt_tokens": answer.get("prompt_eval_count"),
             "answer_tokens": answer.get("eval_count"),
+            # Did it reason before answering? It shouldn't: thinking is switched off.
+            "thought": bool(answer["message"].get("thinking")),
         }
     except urllib.error.HTTPError as exc:
         detail = exc.read()[:300].decode(errors="replace")

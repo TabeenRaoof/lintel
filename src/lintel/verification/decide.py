@@ -20,6 +20,7 @@ from lintel.verification.contract import (
     CheckResult,
     DocumentClass,
     Issue,
+    Source,
     Verifier,
 )
 
@@ -84,6 +85,14 @@ def decide_issues(result: CheckResult, accepted_years: set[int] | frozenset[int]
     years_printed_on_pages = {year for year in result.page_years if year is not None}
     if len(years_printed_on_pages) > 1:
         issues.append(Issue.MIXED_YEARS)
+
+    # --- An NOA on the model's word only (decision 55, option C) ---
+    # The model says NOA, but plain code found no NOA page, so nothing could check the pages
+    # (completeness is "can't tell"). A model's say-so never decides alone (Build Plan finding 9),
+    # but warning the applicant would be wrong when the OCR failed and the model was right (3 of
+    # 11 photographed NOAs, Nov 2). So it passes, and the caseworker is asked to look.
+    if result.source == Source.VLM and not result.noa_pages:
+        issues.append(Issue.MODEL_ONLY_NOA)
 
     # --- Completeness ---
     # `is False` on purpose: None means "this backend didn't check", which must not warn anyone.

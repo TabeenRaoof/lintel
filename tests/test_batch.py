@@ -955,3 +955,30 @@ def test_slot_pdfs_go_only_to_the_applicant_and_their_agency(tmp_path):
     assert response.status_code == 200 and response.headers["content-disposition"].startswith(
         "inline;"
     )
+
+
+def test_each_caseworker_download_leaves_one_audit_row(tmp_path):
+    client, factory, _, token, a_id, a_year = pdf_env(tmp_path)
+    upload_to(client, token, a_id, ("noa.pdf", text_pdf(f"noa {a_year}")))
+    with factory() as db:
+        document = db.scalars(select(models.Document)).one()
+        document_id, file_id = document.id, document.files[0].id
+    slot_url = f"/api/caseworker/slots/{a_id}/pdf"
+    file_url = f"/api/caseworker/documents/{document_id}/files/{file_id}"
+
+    assert client.get(f"/api/apply/{token}/slots/{a_id}/pdf").status_code == 200  # applicant
+    client.post("/api/auth/login", json={"username": "riley.alberta", "password": PASSWORD})
+    assert client.get(slot_url).status_code == 404 and client.get(file_url).status_code == 404
+    assert audit_rows(factory, "caseworker_download") == []  # nothing was sent, nothing logged
+
+    client.post("/api/auth/logout")
+    client.post("/api/auth/login", json={"username": "casey.ontario", "password": PASSWORD})
+    for url in (slot_url, slot_url, file_url):
+        assert client.get(url).status_code == 200
+    rows = audit_rows(factory, "caseworker_download")
+    assert [(row.target_type, row.target_id, row.after) for row in rows] == [
+        ("slot", a_id, {"documents": [document_id]}),
+        ("slot", a_id, {"documents": [document_id]}),
+        ("document", document_id, {"file_id": file_id}),
+    ]
+    assert len({row.actor for row in rows}) == 1 and rows[0].actor.startswith("caseworker:")

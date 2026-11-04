@@ -10,12 +10,13 @@ import httpx
 import pytest
 
 from lintel.evaluation.backends import make_verifier
+from lintel.evaluation.metrics import model_section, year_out_of_range
 from lintel.generator.fake_data import make_faker, make_person
 from lintel.generator.noa import NoaSpec, build_noa
 from lintel.generator.stamp import save_pdf
 from lintel.verification.contract import DocumentClass, Issue, Source
 from lintel.verification.decide import verify_document
-from lintel.verification.pages import make_page_classifier
+from lintel.verification.pages import PageLabels, make_page_classifier
 from lintel.verification.vlm import VisionVerifier, ollama_client
 
 
@@ -109,12 +110,38 @@ def test_malformed_model_answer_is_a_failed_check_not_a_crash(noa_pdf):
     assert result.error
 
 
-def test_out_of_range_year_is_rejected(noa_pdf):
+def test_out_of_range_year_on_a_notice_is_rejected(noa_pdf):
     client = fake_ollama(
         {"document_class": "noa", "looks_like": None, "tax_year": 20240, "confidence": 0.8}, []
     )
     result = verify_document(VisionVerifier("m", client=client), [noa_pdf], {2024})
     assert result.issues == [Issue.CHECK_FAILED]
+    assert year_out_of_range(result.model_dump(mode="json")) == "failed"  # counted
+
+
+def test_out_of_range_year_off_a_notice_is_ignored_but_counted(noa_pdf):
+    # gemma3:4b gave years from 1971 to 1989 on letters and invoices (decision 72).
+    client = fake_ollama(
+        {"document_class": "other", "looks_like": "letter", "tax_year": 1985, "confidence": 0.9}, []
+    )
+    result = verify_document(VisionVerifier("m", client=client), [noa_pdf], {2024})
+    assert result.error is None and result.issues == [Issue.NOT_NOA]  # a warning, not a miss
+    assert (result.tax_year, result.model_year_out_of_range) == (None, 1985)
+
+    row = {"true_class": "other", "result": result.model_dump(mode="json")}
+    assert year_out_of_range(row["result"]) == "ignored"
+    assert (
+        "1 on pages the model called not a notice (ignored), 0 on notices"
+        in model_section([row])[0]
+    )
+
+
+def test_the_batch_page_labels_follow_the_same_year_rule():
+    letter = {"page_role": "not_noa", "shows_line_23600": False, "readable": True}
+    assert PageLabels(doc_type="housing_letter", tax_year=1985, **letter).tax_year is None
+    assert PageLabels(doc_type="other_cra", tax_year=2024, **letter).tax_year == 2024
+    with pytest.raises(ValueError):  # pydantic's ValidationError is a ValueError
+        PageLabels(doc_type="noa", tax_year=1985, **{**letter, "page_role": "first_page"})
 
 
 def test_describe_reads_details_from_the_server():
@@ -122,6 +149,7 @@ def test_describe_reads_details_from_the_server():
     assert info["quantization"] == "Q4_K_M"
     assert info["parameter_size"] == "8.3B"
     assert info["ollama_version"] == "0.99.0"
+    assert info["tesseract"]  # the rules part reads the pages: recorded with every result
 
 
 def test_describe_survives_an_unreachable_server():

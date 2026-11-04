@@ -2,7 +2,8 @@
 Builds the folder for Spark session 2 (decision 70):
 
   - check/: page 1 of every document in the synthetic test set and the printed-photo set, exactly
-    as the app sends it to a model, for ask.py and load.py (part A of the runbook);
+    as the app sends it to a model, for ask.py and load.py (part A of the runbook), and page 1's
+    text as the app's rules read it on this Mac, for second.py (A3, optional);
   - app/ and demo/: the app's code, its built web pages, its pinned Python packages and the two
     demo packs, to run the app on the Spark (part B, only with the organizer's OK).
 
@@ -20,16 +21,86 @@ import hashlib
 import json
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytesseract
+
 from lintel.evaluation.manifest import Dataset, load_manifest, resolve_files
+from lintel.verification import ocr
+from lintel.verification.text_layer import MIN_WORDS_FOR_TEXT_LAYER, read_pdf_pages
 from lintel.verification.vlm import CHAT_SETTINGS, IMAGE_MAX_SIDE, PROMPT, first_page_as_jpeg
 
 HERE = Path(__file__).parent
-SCRIPTS = ["RUNBOOK.md", "common.py", "ask.py", "load.py", "setup_app.sh", "run_app.sh", "paths.sh"]
+SCRIPTS = [
+    "RUNBOOK.md",
+    "common.py",
+    "ask.py",
+    "load.py",
+    "second.py",
+    "setup_app.sh",
+    "run_app.sh",
+    "paths.sh",
+]
 REPO = HERE.parents[1]
 DEMOS = {"pack": Path("data/demo"), "photos": Path("data/demo-photos")}
 SETS = {"test": Path("data/test/manifest.jsonl"), "print": Path("data/print/manifest.jsonl")}
+
+
+# For second.py: the image prompt's questions, asked about page 1's text (decision 71, optional).
+# The SPECIMEN line is new: on text, the stamp is just a word, and a model could take "specimen"
+# to mean "not a real notice", which real uploads never carry.
+TEXT_PROMPT = """You check documents uploaded to a Canadian housing application portal.
+Below is the text of page 1 of an upload, read by text recognition, so it may have errors.
+Answer in JSON with these fields:
+- document_class: "noa" for a Notice of Assessment for income tax, "reassessment" for a Notice of
+  Reassessment, "other_cra" for any other tax-agency document (a T4 slip, a T1 return, a GST/HST
+  or Canada child benefit notice), "other" for anything else, "unreadable" if the text is too
+  garbled to tell.
+- looks_like: if it is not an NOA or reassessment, a short name for what it is; otherwise null.
+- tax_year: the year printed next to the label "Tax year", as a number, or null. Not the "Date
+  issued" year, and not any other year on the page.
+- confidence: how sure you are, from 0 to 1.
+The word SPECIMEN marks a test document; ignore it.
+
+Page text:
+<<<
+{text}
+>>>
+/no_think"""
+TEXT_MAX_CHARS = 6000  # about 1,500 tokens: fits the server's context, whatever it is set to
+
+
+def page_one_text(files: list[Path]) -> str:
+    """Page 1's text as the rules read it: the PDF's own text if it has enough, else Tesseract."""
+    first = files[0]
+    if first.suffix.lower() == ".pdf":
+        pages = read_pdf_pages(first)
+        if sum(len(page.words) for page in pages) >= MIN_WORDS_FOR_TEXT_LAYER:
+            return "\n".join(pages[0].lines)
+    page = ocr.load_page_images([first])[0]
+    return "\n".join(ocr.read_page(page).text.lines)
+
+
+def write_texts(items: list[tuple[str, list[Path]]], check: Path) -> None:
+    """check/texts.jsonl and check/second.json, for second.py."""
+    with ThreadPoolExecutor(max_workers=4) as pool:  # Tesseract runs as separate programs
+        texts = list(pool.map(page_one_text, [files for _, files in items]))
+    rows = [
+        {"id": item_id, "text": text[:TEXT_MAX_CHARS], "cut": len(text) > TEXT_MAX_CHARS}
+        for (item_id, _), text in zip(items, texts, strict=True)
+    ]
+    (check / "texts.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    tesseract = str(pytesseract.get_tesseract_version())
+    second = {
+        "prompt": TEXT_PROMPT,
+        "request": {**CHAT_SETTINGS, "think": False},
+        "text_source": f"page 1 as the rules read it on the Mac: text layer, else Tesseract "
+        f"{tesseract}",
+        "tesseract": tesseract,
+        "max_chars": TEXT_MAX_CHARS,
+    }
+    (check / "second.json").write_text(json.dumps(second, indent=2))
 
 
 def build(sets: dict[str, Path], out: Path) -> int:
@@ -37,12 +108,14 @@ def build(sets: dict[str, Path], out: Path) -> int:
         shutil.rmtree(out)
     check = out / "check"
     (check / "images").mkdir(parents=True)
-    rows = []
+    rows, files_by_id = [], []
     for name, manifest in sets.items():
         for item in load_manifest(manifest):
             if item.dataset == Dataset.REAL:
                 raise ValueError("Real documents never go to the Spark (guardrail 3).")
-            jpeg = first_page_as_jpeg(resolve_files(item, manifest), IMAGE_MAX_SIDE)
+            files = resolve_files(item, manifest)
+            files_by_id.append((item.id, files))
+            jpeg = first_page_as_jpeg(files, IMAGE_MAX_SIDE)
             image = f"images/{item.id}.jpg"
             (check / image).write_bytes(jpeg)
             rows.append(
@@ -60,6 +133,7 @@ def build(sets: dict[str, Path], out: Path) -> int:
         raise ValueError("Two documents share an id.")
     (check / "requests.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     (check / "request.json").write_text(json.dumps({"prompt": PROMPT, **CHAT_SETTINGS}, indent=2))
+    write_texts(files_by_id, check)
     for name in SCRIPTS:
         shutil.copy2(HERE / name, out / name)
     (out / "results").mkdir()

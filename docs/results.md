@@ -151,26 +151,49 @@ Eleven NOAs are far too few for a rate; these numbers show a direction, and it i
 
 The Spark offers one model that reads images, `gemma3:4b` (decision 70). The same model from the Ollama library (Q4_K_M) ran on the Mac through the session 2 kit (`spark/s2/ask.py`, then `score.py`): the same test set, the app's prompt and settings, the same rules part.
 
-| Checker | False rejections | Misses | Year errors |
+### Accuracy: the 4B against the 12B (the gap, reported on its own; decision 71)
+
+Scored under the rules as of Nov 3: a year outside 1990–2099 on a page the model calls not a notice is ignored (decision 72), and an NOA seen by the model only passes with a caseworker flag (decision 55). Rules part on the Mac, Tesseract 5.5.4.
+
+| Checker | False rejections | Misses | Year errors | Failed checks |
+| --- | --- | --- | --- | --- |
+| gemma4:12b-it-q4_K_M (above) | 2/283 (≤ 2.2%) | 0/317 (≤ 0.9%) | 9/355 (≤ 4.4%) | 0 |
+| gemma3:4b | 3/283 (≤ 2.7%) | **7/317 (≤ 4.1%)** | 10/355 (≤ 4.7%) | 0 |
+| gemma3:4b, before decision 72 | 3/283 (≤ 2.7%) | 39/317 (≤ 15.8%) | 10/355 (≤ 4.7%) | 32 |
+
+- **Re-scored under decision 72.** On 32 easy negatives (21 letters, 11 invoices) the model gave a year from 1971 to 1989, calling 31 of them another tax-agency document. The strict rule rejected each whole answer, and a failed check never warns the applicant, so all 32 were misses. Now the year is dropped and they get their "not an NOA" warning. Every other stored result was checked: no other model ever gave a year out of range, so their numbers stand.
+- **The 7 misses left are look-alikes it called NOAs:** 5 of the 10 housing-office letters asking for an NOA and 2 GST/HST "Notice of assessment" look-alikes. All 7 now carry the caseworker flag (`model_only_noa`), since plain code found no NOA page on them. In all, `gemma3:4b` called 21 look-alikes NOAs; the other 14 got a warning for another reason (a wrong or missing year).
+- **Quality signals per model** (decisions 55 and 72; from the stored results):
+
+| Model | Years out of range | NOA by the model only (flagged) | of which real notices |
 | --- | --- | --- | --- |
-| gemma4:12b-it-q4_K_M (above) | 2/283 (≤ 2.2%) | 0/317 (≤ 0.9%) | 9/355 (≤ 4.4%) |
-| gemma3:4b | 3/283 (≤ 2.7%) | **39/317 (≤ 15.8%)** | 10/355 (≤ 4.7%) |
+| gemma4:12b-it-q4_K_M | 0 | 5 | 5 |
+| gemma4:e4b-it-q4_K_M | 0 | 17 | 5 |
+| qwen3-vl:8b-instruct | 0 | 14 | 4 |
+| qwen2.5vl:7b | 0 | 14 | 4 |
+| gemma3:4b | 32 (all ignored) | 23 | 4 |
 
-- **32 of the 39 misses are failed checks.** On letters and invoices the model wrote a tax year before 1990 (1985, for example), which the app rejects as a malformed answer (it accepts 1990 to 2099). A failed check goes to the caseworker, not to the applicant as a warning, so it counts as a miss. Gemma 4 never did this. **For Tabeen:** the year could be ignored when the model says the page isn't a notice. That changes core logic, so it isn't done.
-- **The other 7 are wrong documents let through,** all called NOAs: 5 of the 10 housing-office letters asking for an NOA, and 2 GST/HST "Notice of assessment" look-alikes.
-- **Printed photos (batch 1):** 3 of 11 NOAs wrongly warned (the same as Gemma 4 12B), the GST/HST look-alike (P16) let through, 1 year error.
-- So `gemma3:4b` is clearly weaker than Gemma 4 12B, mostly on look-alikes.
+  A flag on a real notice is the case option C was chosen for: the OCR missed the NOA page and the model was right.
+- **Printed photos (batch 1):** 3 of 11 NOAs wrongly warned (the same as Gemma 4 12B), the GST/HST look-alike (P16) let through, 1 year error. No years out of range; 6 flagged, 4 of them real notices.
+- So `gemma3:4b` is weaker than Gemma 4 12B on look-alikes: 7 against 0 let through, with the same false rejections.
 
-**Speed with several users on the Mac** (`spark/s2/load.py`, gemma3:4b, Ollama 0.40.13 with its default settings, different pages for every request):
+### Speed with several users on the Mac: the throughput baseline (decision 71)
 
-| Requests at once | Pages per minute | Seconds per page, median / 95th percentile |
-| --- | --- | --- |
-| 1 | 25.8 | 2.3 / 2.4 |
-| 4 | 25.8 | 9.3 / 9.4 |
-| 8 | 25.7 | 18.7 / 18.8 |
-| 16 | 22.4 | 41.5 / 45.6 |
+`spark/s2/load.py`, gemma3:4b, Ollama 0.40.13, a different page for every request, each level measured twice (two rounds); ranges are lowest to highest. The setting that matters is how many requests Ollama works on at once (`OLLAMA_NUM_PARALLEL`). Its default is 1, and the first Mac run (Nov 3, one round) used it.
 
-The Mac answers one page at a time: more users means a longer wait, not more pages. The Spark's numbers come from session 2 (decision 71).
+| Requests at once | Ollama default (1 at a time) | Ollama 4 at a time, 4,096-token context each | Ollama 16 at a time, 4,096-token context each |
+| --- | --- | --- | --- |
+| 1 | 19.4–25.0 pages/min, 2.4–3.1 s | 22.5–25.5 pages/min, 2.4–2.7 s | 16.9–24.7 pages/min, 2.4–2.8 s |
+| 4 | 18.2–25.2, 9.4–12.9 s | 27.7–30.1, 7.8–8.6 s | 22.1–27.1, 8.9–11.2 s |
+| 8 | 18.0–24.8, 19.2–25.8 s | 25.4–29.4, 16.0–19.1 s | 23.0–28.2, 16.6–20.2 s |
+| 16 | 19.3–23.5, 39.0–49.9 s | 26.7–28.5, 33.4–35.7 s | 23.8–26.8, 36.2–40.4 s |
+
+Seconds are the median wait per page. No errors in any run.
+
+- **The Mac tops out at about 28–30 pages a minute,** with Ollama working on 4 requests at once: about a fifth more than one at a time. Letting it take 16 at once doesn't add more. With 16 people at once, each waits about 35 seconds.
+- **Ollama's own context size matters on 32 GB.** Left to choose (32,768 tokens per request), 16 at a time reserved a 524,288-token context, and the Mac slowed to 8–19 pages a minute (2 rounds). With 4,096 tokens per request (a request uses under 1,000) it behaved. That run isn't in the table.
+- **Round 2 was slower than round 1 in every run,** by up to a third: most likely the Mac heating up. In the default run, Claude's own lint and test runs also overlapped round 2. That's why each level is reported as a range.
+- The Spark's numbers come from session 2 (decision 71). They're compared with the middle column, the Mac's best.
 
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 

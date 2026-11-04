@@ -2,7 +2,7 @@
 
 Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
-## Status (updated 2026-10-31 evening)
+## Status (updated 2026-11-03 evening)
 
 | Task | Status |
 | --- | --- |
@@ -12,15 +12,16 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T7 scans and photos | Done (one form per document, decision 41) |
 | T8 OCR rules | Done; test-set results in [results.md](results.md) |
 | T9 model shortlist | Approved Oct 31 ([model-shortlist.md](model-shortlist.md), decision 48) |
-| T10 vision backend | Done; small-tier comparison done: `gemma4:12b-it-q4_K_M` picked (decision 54, [results.md](results.md)); one open question on the combine step (decision 55) |
-| T11, T12 Spark | **Superseded by Spark plan v2** (decision 58, [spark-plan.md](spark-plan.md)): fine-tuning in sessions S1–S4. **On hold since S1 (Nov 3):** students get the Spark's chat and API only, so no fine-tuning there; the Spark is used through its API, on the Spark itself (decision 70). S2 kit (Nov 4): measure the API, try the app on the Spark (decision 71, `spark/s2/`) |
+| T10 vision backend | Done; small-tier comparison done: `gemma4:12b-it-q4_K_M` picked (decision 54, [results.md](results.md)); the combine step settled Nov 3: a model-only NOA passes with a caseworker flag (decision 55, option C); a year out of range off a notice is ignored (decision 72) |
+| T11, T12 Spark | **Superseded by Spark plan v2** (decision 58, [spark-plan.md](spark-plan.md)): fine-tuning in sessions S1–S4. **On hold since S1 (Nov 3):** students get the Spark's chat and API only, so no fine-tuning there; the Spark is used through its API, on the Spark itself (decision 70). S2 kit (Nov 4): measure the API (two rounds per level), try the app on the Spark, optional qwen3:32b text second opinion (decision 71 with Tabeen's amendments, `spark/s2/`). **No fine-tuning before Nov 12** (decision 73) |
 | T13 app skeleton | Done (FastAPI, Postgres, Alembic, Compose, Dockerfile, React) |
 | T14 applicant flow | Done |
 | T15 background check | Built, off by default (conditional on T12) |
-| T16 caseworker flow | Done, including the full per-adult checklist (originally an after-Nov-12 item) |
+| T16 caseworker flow | Done, including the full per-adult checklist (originally an after-Nov-12 item). Nov 3: every caseworker download writes an audit row (decision 68) |
 | T17 real held-out set | Needs Tabeen (runbook section 4) |
 | T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)); demo pack ready (`python -m lintel.generator.demo`, runbook section 5). **Nov 2:** photo demo pack from the printed-and-photographed pages (`python -m lintel.generator.photo_demo`, decision 67), so the demo shows rules against the model on real photos. **Before Nov 12: a manual run of the whole demo in a real browser** (Tabeen; Claude did a first pass in Chrome on Nov 2, see progress.md) |
-| Extras | Front-end tests (Vitest, 20 tests); CI workflow for GitHub Actions (runs once the repo is pushed; cut-order item 2, done anyway); print pack for real-camera photos (decision 56, runbook section 7), waiting for Tabeen's photos |
+| Extras | Front-end tests (Vitest, 20 tests); CI workflow for GitHub Actions (runs once the repo is pushed; cut-order item 2, done anyway); print pack for real-camera photos (decision 56, runbook section 7): batch 1 photographed Nov 2 (the development set); **batch 2 approved Nov 3** as the honest test (decision 57): new pack to build, then Tabeen prints and photographs it; evaluation code and rules frozen and the commit recorded before it's scored |
+| GitHub push | Tabeen pushes. Before any push: a secrets and data check (no real NOA, no generated document, no `.env`). The repo stays private (decision 74) |
 
 ## How to read this
 

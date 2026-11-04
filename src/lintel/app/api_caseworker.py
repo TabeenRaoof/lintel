@@ -206,6 +206,10 @@ def build_router(get_db, get_state) -> APIRouter:
         data = pdfs.slot_pdf(slot, get_state(request).settings.storage_dir)
         if data is None:
             raise HTTPException(404, "Nothing uploaded yet.")
+        documents = [document.id for document in pdfs.slot_notices(slot)]
+        services.record_caseworker_download(
+            db, caseworker, slot.member.application, "slot", slot.id, {"documents": documents}
+        )
         disposition = f'inline; filename="{pdfs.pdf_filename(slot)}"'
         return Response(
             data,
@@ -232,6 +236,9 @@ def build_router(get_db, get_state) -> APIRouter:
             / str(application.id)
             / str(document.id)
             / stored.stored_name
+        )
+        services.record_caseworker_download(
+            db, caseworker, application, "document", document.id, {"file_id": stored.id}
         )
         return FileResponse(path, media_type=stored.content_type)
 

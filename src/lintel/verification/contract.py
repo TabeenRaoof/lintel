@@ -73,6 +73,9 @@ class Issue(StrEnum):
     YEAR_MISMATCH = "year_mismatch"  # "Tax year" box and the body sentence name different years
     EXTRA_PAGES = "extra_pages"  # the file also has non-NOA pages (multi-document PDF)
     CHECK_FAILED = "check_failed"  # our checker crashed or timed out: our failure, not theirs
+    # The model says NOA, but plain code found no NOA page, so nothing checked the pages
+    # (decision 55, option C): it passes, and a person looks.
+    MODEL_ONLY_NOA = "model_only_noa"
 
 
 APPLICANT_ISSUES = {
@@ -83,7 +86,12 @@ APPLICANT_ISSUES = {
     Issue.MISSING_PAGES,
     Issue.UNREADABLE,
 }
-CASEWORKER_ONLY_ISSUES = {Issue.YEAR_MISMATCH, Issue.EXTRA_PAGES, Issue.CHECK_FAILED}
+CASEWORKER_ONLY_ISSUES = {
+    Issue.YEAR_MISMATCH,
+    Issue.EXTRA_PAGES,
+    Issue.CHECK_FAILED,
+    Issue.MODEL_ONLY_NOA,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -125,6 +133,10 @@ class CheckResult(BaseModel):
     # The model's own confidence number. It is NOT calibrated (a model saying 0.93 is not right
     # 93% of the time), so it is stored for analysis and never used to make a decision.
     model_self_report: float | None = None
+    # A year outside 1990-2099 that the model gave for a page it says isn't a notice. Ignored,
+    # since the year only matters on notices (decision 72), and kept to count as a sign of how
+    # carefully a model reads.
+    model_year_out_of_range: int | None = None
 
     # --- Filled in by verify_document() / decide_issues(), never by a backend ---
     accepted_years: list[int] = []  # the years this slot accepts (kept for traceability)

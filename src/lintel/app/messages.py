@@ -52,6 +52,7 @@ CASEWORKER_LABELS = {
     Issue.YEAR_MISMATCH: "Tax-year box and body sentence disagree",
     Issue.EXTRA_PAGES: "File also contains non-NOA pages",
     Issue.CHECK_FAILED: "Automatic check failed; review manually",
+    Issue.MODEL_ONLY_NOA: "Only the model saw an NOA; the text check found no NOA page",
 }
 
 

@@ -419,6 +419,28 @@ def caseworker_document(
     return document
 
 
+def record_caseworker_download(
+    db: Session,
+    caseworker: models.Caseworker,
+    application: models.Application,
+    target_type: str,
+    target_id: int,
+    details: dict,
+) -> None:
+    """A caseworker opened or downloaded a document: one audit row each time (decision 68)."""
+    audit(
+        db,
+        agency_id=application.agency_id,
+        application_id=application.id,
+        actor=f"caseworker:{caseworker.id}",
+        action="caseworker_download",
+        target_type=target_type,
+        target_id=target_id,
+        after=details,
+    )
+    db.commit()
+
+
 def override_document(
     db: Session, caseworker: models.Caseworker, document_id: int, decision: str, note: str
 ) -> models.Override:

@@ -31,11 +31,19 @@ from pathlib import Path
 import httpx
 import pymupdf
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from lintel.verification import ocr, rules
 from lintel.verification.text_layer import MAX_PAGES, MIN_WORDS_FOR_TEXT_LAYER, read_pdf_pages
-from lintel.verification.vlm import DEFAULT_OLLAMA_URL, IMAGE_MAX_SIDE, encode_jpeg, ollama_client
+from lintel.verification.vlm import (
+    DEFAULT_OLLAMA_URL,
+    IMAGE_MAX_SIDE,
+    YEAR_MAX,
+    YEAR_MIN,
+    drop_year_off_notices,
+    encode_jpeg,
+    ollama_client,
+)
 
 
 class PageType(StrEnum):
@@ -62,8 +70,14 @@ class PageLabels(BaseModel):
     doc_type: PageType
     page_role: PageRole
     shows_line_23600: bool
-    tax_year: int | None = Field(default=None, ge=1990, le=2099)
+    tax_year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
     readable: bool
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_year_off_notices(cls, data):
+        """The same year rule as the single-document check (decision 72)."""
+        return drop_year_off_notices(data, "doc_type")[0]
 
 
 class PageReading(PageLabels):

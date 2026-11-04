@@ -6,12 +6,15 @@ Spark session 2: how many pages a minute the machine answers when several people
     python3 load.py --model gemma3:4b --url http://localhost:11434 --no-key  # the same on the Mac
 
 One warm-up request first (it loads the model), then each level sends the app's own request for
-max(12, 3 x level) pages, that many at a time. Every request uses a different page from check/,
-picked at random for each run: Ollama keeps the work for pages it saw recently, and a page it has
-just answered comes back several times faster (seen on the Mac: 0.5 s against 2.5 s), which would
-flatter the numbers. So run this before ask.py, which sends every page. Writes
-results/load-<model>.json and prints pages per minute and seconds per page (median, 95th
-percentile) for each level.
+max(12, 3 x level) pages, that many at a time. All the levels run once per round, and there are two
+rounds (--repeats), so each level is measured at least twice and reported as a range (decision 71).
+Every request uses a different page from check/, picked at random for each run: Ollama keeps the
+work for pages it saw recently, and a page it has just answered comes back several times faster
+(seen on the Mac: 0.5 s against 2.5 s), which would flatter the numbers. So run this before ask.py,
+which sends every page.
+
+Writes results/load-<model>-<date and time>.json (a new file each run) and prints pages per minute
+and seconds per page (median, 95th percentile) for each level and round, then the ranges.
 
 The Spark is shared: someone else using it during the run slows it down. Start and end times
 are recorded; run it again if the numbers look odd.
@@ -51,6 +54,33 @@ def run_level(level: int, pages: list[bytes], ask) -> dict:
     }
 
 
+def ranges(lines: list[dict], levels: list[int]) -> list[dict]:
+    """For each level: the lowest and highest of each number over the rounds."""
+    summary = []
+    for level in levels:
+        mine = [line for line in lines if line["at_once"] == level]
+
+        def span(name: str, mine=mine) -> list[float] | None:
+            values = [line[name] for line in mine if line[name] is not None]
+            return [min(values), max(values)] if values else None
+
+        summary.append(
+            {
+                "at_once": level,
+                "rounds": len(mine),
+                "errors": sum(line["errors"] for line in mine),
+                "pages_per_minute": span("pages_per_minute"),
+                "median_seconds": span("median_seconds"),
+                "p95_seconds": span("p95_seconds"),
+            }
+        )
+    return summary
+
+
+def shown(span: list[float] | None) -> str:
+    return "-" if span is None else f"{span[0]}-{span[1]}"
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="load.py")
     parser.add_argument("--model", required=True)
@@ -60,6 +90,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--set", default=str(HERE / "check"))
     parser.add_argument("--out-dir", default=str(HERE / "results"))
     parser.add_argument("--seed", type=int, help="which pages (default: different every run)")
+    parser.add_argument("--repeats", type=int, default=2, help="rounds over every level")
+    parser.add_argument("--note", help="kept with the results, e.g. OLLAMA_NUM_PARALLEL=4")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(line_buffering=True)  # progress shows in a log file as it happens
 
@@ -67,41 +99,56 @@ def main(argv: list[str] | None = None) -> None:
     seed = args.seed if args.seed is not None else int(time.time())
     key = get_key(args.no_key)
     sizes = [max(12, 3 * level) for level in args.levels]
-    if 1 + sum(sizes) > len(rows):
+    needed = 1 + args.repeats * sum(sizes)  # no page is sent twice in a run
+    if needed > len(rows):
         raise SystemExit(f"Not enough pages for these levels ({len(rows)} in the kit).")
     order = list(rows)
     random.Random(seed).shuffle(order)  # a mix of document kinds, and other pages each run
-    jpegs = [(Path(args.set) / row["image"]).read_bytes() for row in order[: 1 + sum(sizes)]]
+    jpegs = [(Path(args.set) / row["image"]).read_bytes() for row in order[:needed]]
 
     def ask(jpeg: bytes) -> dict:
         return ask_once(args.url, key, args.model, settings, jpeg)
 
     result = server_details(args.url, key, args.model)
     result.update(machine=platform.node(), started=time.strftime("%F %T"), page_seed=seed)
-    result["levels"] = []
+    result.update(note=args.note, repeats=args.repeats, levels=[])
     warm = ask(jpegs[0])
     result["warm_up_seconds"] = warm["seconds"]
     if warm["error"]:
         raise SystemExit(f"The warm-up request failed: {warm['error']}")
     print(f"warm-up {warm['seconds']:.1f} s (includes loading the model if it wasn't loaded)")
 
-    out_path = Path(args.out_dir) / f"load-{safe_name(args.model)}.json"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    out_path = Path(args.out_dir) / f"load-{safe_name(args.model)}-{stamp}.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    header = ("at once", "pages", "errors", "pages/min", "median s", "p95 s")
-    print("{:>8} {:>6} {:>6} {:>10} {:>9} {:>7}".format(*header))
+    header = ("round", "at once", "pages", "errors", "pages/min", "median s", "p95 s")
+    print("{:>5} {:>8} {:>6} {:>6} {:>10} {:>9} {:>7}".format(*header))
     start = 1
-    for level, size in zip(args.levels, sizes, strict=True):
-        line = run_level(level, jpegs[start : start + size], ask)
-        start += size
-        result["levels"].append(line)
-        result["finished"] = time.strftime("%F %T")
-        out_path.write_text(json.dumps(result, indent=2))  # saved after every level
+    for round_number in range(1, args.repeats + 1):
+        for level, size in zip(args.levels, sizes, strict=True):
+            line = {"round": round_number, **run_level(level, jpegs[start : start + size], ask)}
+            start += size
+            result["levels"].append(line)
+            result["ranges"] = ranges(result["levels"], args.levels)
+            result["finished"] = time.strftime("%F %T")
+            out_path.write_text(json.dumps(result, indent=2))  # saved after every level
+            print(
+                f"{round_number:>5} {level:>8} {line['requests']:>6} {line['errors']:>6}"
+                f" {line['pages_per_minute']:>10} {line['median_seconds']!s:>9}"
+                f" {line['p95_seconds']!s:>7}"
+            )
+            if line["first_error"]:
+                print(f"               first error: {line['first_error'][:120]}")
+
+    print("\nranges over the rounds (lowest-highest):")
+    header = ("at once", "rounds", "errors", "pages/min", "median s", "p95 s")
+    print("{:>8} {:>6} {:>6} {:>12} {:>12} {:>12}".format(*header))
+    for line in result["ranges"]:
         print(
-            f"{level:>8} {line['requests']:>6} {line['errors']:>6} {line['pages_per_minute']:>10}"
-            f" {line['median_seconds']!s:>9} {line['p95_seconds']!s:>7}"
+            f"{line['at_once']:>8} {line['rounds']:>6} {line['errors']:>6}"
+            f" {shown(line['pages_per_minute']):>12} {shown(line['median_seconds']):>12}"
+            f" {shown(line['p95_seconds']):>12}"
         )
-        if line["first_error"]:
-            print(f"         first error: {line['first_error'][:120]}")
     print(f"saved to {out_path}")
 
 

@@ -189,3 +189,19 @@ def test_verify_document_times_and_judges():
     assert result.issues == []
     assert result.year_ok is True
     assert result.latency_ms is not None and result.latency_ms >= 0
+
+
+# --- An NOA on the model's word only (decision 55, option C) ---
+
+
+def test_a_model_noa_with_no_noa_page_found_passes_but_is_flagged():
+    # The model says NOA; the rules found no NOA page, so completeness is "can't tell".
+    result = decide_issues(
+        good_noa(source=Source.VLM, noa_pages=[], complete=None, page_years=[None]), SLOT_2024
+    )
+    assert result.issues == [Issue.MODEL_ONLY_NOA]
+    assert applicant_issues(result) == []  # no warning for the applicant
+
+
+def test_a_model_noa_whose_pages_plain_code_found_is_not_flagged():
+    assert decide_issues(good_noa(source=Source.VLM), SLOT_2024).issues == []

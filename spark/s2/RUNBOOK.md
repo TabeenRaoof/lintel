@@ -1,11 +1,14 @@
 # Spark session 2: the API (2 hours)
 
-Decision 70. You can use the Spark only through its API, and only on the Spark itself. Two parts:
+Decisions 70 and 71. You can use the Spark only through its API, and only on the Spark itself. Two parts:
 
 - **A. Measure.** Needs no permission and installs nothing (Python's standard library only).
-  1. `load.py`: pages per minute when 1, 4, 8 and 16 requests arrive at once. That's the "one machine for the office" number.
+  1. `load.py`: pages per minute when 1, 4, 8 and 16 requests arrive at once, each measured twice. That's the "one machine for the office" number.
   2. `ask.py`: the model's answer for 616 pages, scored later on the Mac in the same way as every other model.
+  3. Optional, at most 50 minutes: `second.py`, qwen3:32b reading the text of the pages gemma3:4b called a notice.
 - **B. The app on the Spark, for the Nov 12 demo.** Only with the organizer's OK, because it puts Python packages and Tesseract in your home folder.
+
+Order: A1, then A2 in the background. Ask the organizer about B while A2 runs. A3 and B both come after A2 and can run together; if time is short, B comes first, because it decides the demo.
 
 **Guardrails:** only this folder goes on the Spark: synthetic pages stamped SPECIMEN, and the app's code. No real NOA, and no photo of one. Type the API key when a script asks for it. Never save it in a file and never paste it into the chat.
 
@@ -20,25 +23,25 @@ rm -rf ~/lintel-s1 ~/Desktop/lintel-s1.zip         # yesterday's kit, if it's st
 ls ~/Downloads ~/Desktop | grep lintel-s2           # where the zip landed
 unzip -q ~/Downloads/lintel-s2.zip -d ~             # or ~/Desktop/lintel-s2.zip
 cd ~/lintel-s2
-ls                                                  # RUNBOOK.md app ask.py check common.py demo load.py paths.sh results run_app.sh setup_app.sh
+ls                                                  # RUNBOOK.md app ask.py check common.py demo load.py paths.sh results run_app.sh second.py setup_app.sh
 ```
 
 Check the end of each line before you press Enter: no stray `~`.
 
-## 0:10 to 0:25: A1, speed with several users
+## 0:10 to 0:30: A1, speed with several users
 
 ```bash
 python3 load.py --model gemma3:4b
 ```
 
-It asks for the API key; nothing appears while you type it. The first request loads the model. Then it prints one line per level: pages per minute, and seconds per page (median and 95th percentile). It takes about 5 to 15 minutes. Paste the table into the chat.
+It asks for the API key; nothing appears while you type it. The first request loads the model. Then it runs every level twice (two rounds) and prints one line per level and round: pages per minute, and seconds per page (median and 95th percentile). At the end comes a table of ranges, lowest to highest, for each level. It takes about 10 to 25 minutes. Paste the ranges table into the chat.
 
 - `HTTP 401` or `403`: the key is wrong. Create a new one in Open WebUI (Settings → Account) and run it again.
 - `HTTP 404` or "model not found": run `python3 load.py --model gemma3:4b` again exactly as written; the name must match the model list.
 
-The Spark is shared, so someone else chatting during the run slows it down. If the numbers look odd, run it once more straight away (it picks other pages each run), before A2.
+The Spark is shared, so someone else chatting during the run slows it down. If the two rounds differ a lot, run it once more straight away (it picks other pages each run and saves to a new file), before A2.
 
-## 0:25: A2, the answers (runs in the background)
+## 0:30: A2, the answers (runs in the background)
 
 Run A2 after A1, not during it: running both at once would spoil the speed numbers. Once A2 has run, the model answers recently seen pages faster, so a speed run after A2 would look better than it is.
 
@@ -50,7 +53,20 @@ tail -3 results/ask.log                             # progress; run it again any
 
 It sends 616 pages, 4 at a time, and takes about 10 to 30 minutes. If it stops, run the `nohup` line again: it carries on where it stopped. The last lines of `results/ask.log` give a rough score. The real scoring runs on the Mac.
 
-## 0:30 to 1:30: B, the app on the Spark (only with the organizer's OK)
+While it runs, ask the organizer about part B (below). If they say yes, `./setup_app.sh` can run now: it doesn't use the model.
+
+## After A2: A3, a second opinion from qwen3:32b (optional, at most 50 minutes)
+
+Only once `tail -3 results/ask.log` says "answers in ...". In the same terminal (the key is still set):
+
+```bash
+nohup python3 second.py > results/second.log 2>&1 &
+tail -4 results/second.log                          # progress; run it again any time
+```
+
+qwen3:32b can't see images, so it gets the text of page 1, read by Tesseract on the Mac and already in the kit. It's asked only about the pages gemma3:4b called a notice: the look-alikes first, then the real notices. Thinking is switched off. It stops starting new pages after 50 minutes by itself. The last lines say how many look-alikes it caught and how many real notices it doubted. If it stops early, run the `nohup` line again: it carries on.
+
+## B, the app on the Spark (only with the organizer's OK)
 
 Ask the organizer first:
 
@@ -77,7 +93,7 @@ Try the demo:
 - The batch: upload the 10 photos in `~/lintel-s2/demo/photos/batch/` as one adult's batch. gemma3:4b sorts the pages, so expect it to differ from `demo/photos/README.md`, which shows the rules and Gemma 4 12B on the Mac.
 - Single documents: the files in `~/lintel-s2/demo/pack/`, as `demo/pack/README.md` says.
 
-Note what works and what doesn't. `Ctrl+C` in the terminal stops the app.
+Note what works and what doesn't. `Ctrl+C` in the terminal stops the app. Anything the app shows here comes from the Spark's Tesseract (5.3.4, against 5.5.4 on the Mac), so it's a Spark result: write it down as one, apart from the Mac's numbers.
 
 If the organizer says no, skip part B. The demo then runs on your Mac, and the Spark's part is the numbers from part A.
 
@@ -86,10 +102,13 @@ If the organizer says no, skip part B. The demo then runs on your Mac, and the S
 ```bash
 cd ~/lintel-s2
 tail -5 results/ask.log                             # finished? (it says "answers in ...")
+tail -5 results/second.log                          # if A3 ran: stop it first if it's still going (below)
 tar czf ~/Desktop/lintel-s2-results.tgz results
 ```
 
 Upload `lintel-s2-results.tgz` to your Google Drive. It holds the answers, timings and logs: no key and nothing personal.
+
+To stop A3 before packing: `pkill -f second.py`. The answers so far are kept.
 
 ## Before you leave
 

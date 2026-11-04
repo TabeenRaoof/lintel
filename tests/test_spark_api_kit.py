@@ -166,11 +166,12 @@ class FakeOllama(BaseHTTPRequestHandler):
         pass
 
 
-def test_ask_sends_the_key_and_the_apps_schema_and_resumes(tmp_path, monkeypatch, capsys):
+def check_folder(tmp_path: Path, true_classes: list[str]) -> Path:
+    """A small check/ folder like the kit's: one tiny page per class given."""
     folder = tmp_path / "check"
     (folder / "images").mkdir(parents=True)
     rows = []
-    for index in range(3):
+    for index, true_class in enumerate(true_classes):
         buffer = io.BytesIO()
         Image.new("RGB", (20, 20), (index, 0, 0)).save(buffer, format="JPEG")
         (folder / "images" / f"{index}.jpg").write_bytes(buffer.getvalue())
@@ -181,16 +182,25 @@ def test_ask_sends_the_key_and_the_apps_schema_and_resumes(tmp_path, monkeypatch
                 "set": "test",
                 "image": f"images/{index}.jpg",
                 "sha256": sha,
-                "true_class": "noa",
+                "true_class": true_class,
                 "true_year": 2024,
                 "true_readable": True,
             }
         )
     (folder / "requests.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
     (folder / "request.json").write_text(json.dumps({"prompt": PROMPT, **CHAT_SETTINGS}))
-    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    return folder
+
+
+def start(handler) -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_port}"
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+def test_ask_sends_the_key_and_the_apps_schema_and_resumes(tmp_path, monkeypatch, capsys):
+    folder = check_folder(tmp_path, ["noa"] * 3)
+    server, url = start(FakeOllama)
     monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
     ask = load_module("ask")
     FakeOllama.seen = []
@@ -210,3 +220,91 @@ def test_ask_sends_the_key_and_the_apps_schema_and_resumes(tmp_path, monkeypatch
     meta = (tmp_path / "results" / "answers-gemma3_4b.meta.json").read_text()
     assert "test-key" not in meta
     assert "type right 3/3, year right on notices 3/3" in capsys.readouterr().out
+
+
+def test_load_measures_every_level_twice_and_reports_the_ranges(tmp_path, capsys):
+    folder = check_folder(tmp_path, ["noa"] * 49)  # warm-up + 2 rounds x (12 + 12) pages
+    server, url = start(FakeOllama)
+    load = load_module("load")
+    FakeOllama.seen = []
+    try:
+        load.main(
+            ["--model", "gemma3:4b", "--url", url, "--no-key", "--set", str(folder)]
+            + ["--levels", "1", "2", "--out-dir", str(tmp_path / "results"), "--note", "test"]
+        )
+    finally:
+        server.shutdown()
+
+    assert len(FakeOllama.seen) == 49  # no page sent twice
+    [saved] = (tmp_path / "results").glob("load-gemma3_4b-*.json")
+    result = json.loads(saved.read_text())
+    assert [(line["round"], line["at_once"]) for line in result["levels"]] == [
+        (1, 1),
+        (1, 2),
+        (2, 1),
+        (2, 2),
+    ]
+    assert [(line["at_once"], line["rounds"]) for line in result["ranges"]] == [(1, 2), (2, 2)]
+    low, high = result["ranges"][0]["pages_per_minute"]
+    assert 0 < low <= high and result["note"] == "test"
+    assert "ranges over the rounds" in capsys.readouterr().out
+
+
+class FakeTextOllama(BaseHTTPRequestHandler):
+    """A text model that calls everything "other"; records each request in full."""
+
+    seen: list = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeTextOllama.seen.append((self.headers.get("Authorization"), body))
+        answer = {"document_class": "other", "looks_like": "letter", "tax_year": None}
+        self._send({"message": {"content": json.dumps({**answer, "confidence": 1})}})
+
+    do_GET = FakeOllama.do_GET
+    _send = FakeOllama._send
+    log_message = FakeOllama.log_message
+
+
+def test_the_second_opinion_reads_the_text_of_the_pages_the_first_model_passed(
+    tmp_path, monkeypatch, capsys
+):
+    make_kit = load_module("make_kit")
+    folder = check_folder(tmp_path, ["noa", "other", "noa"])  # d1 is a look-alike
+    images = [[folder / "images" / f"{index}.jpg"] for index in range(3)]
+    make_kit.write_texts(list(zip(["d0", "d1", "d2"], images, strict=True)), folder)
+    first = [  # gemma3:4b called d0 and d1 notices, d2 not
+        {"id": "d0", "content": json.dumps({"document_class": "noa"}), "error": None},
+        {"id": "d1", "content": json.dumps({"document_class": "noa"}), "error": None},
+        {"id": "d2", "content": json.dumps({"document_class": "other"}), "error": None},
+    ]
+    results = tmp_path / "results"
+    results.mkdir()
+    write_answers(results / "answers-gemma3_4b.jsonl", first)
+    server, url = start(FakeTextOllama)
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-key")
+    second = load_module("second")
+    FakeTextOllama.seen = []
+    try:
+        args = ["--url", url, "--set", str(folder), "--out-dir", str(results), "--workers", "1"]
+        second.main(args)
+        second.main(args)  # nothing left to ask
+    finally:
+        server.shutdown()
+
+    assert len(FakeTextOllama.seen) == 2  # d2 isn't asked: gemma3:4b already said "other"
+    keys, bodies = zip(*FakeTextOllama.seen, strict=True)
+    assert set(keys) == {"Bearer test-key"}
+    first_message = bodies[0]["messages"][0]
+    assert "images" not in first_message and first_message["content"].endswith("/no_think")
+    assert {body["model"] for body in bodies} == {"qwen3:32b"}
+    assert all(body["think"] is False for body in bodies)  # thinking off for qwen3
+    assert bodies[0]["format"] == CHAT_SETTINGS["format"]
+    saved = (results / "second-qwen3_32b.jsonl").read_text().splitlines()
+    assert [json.loads(line)["id"] for line in saved] == ["d1", "d0"]  # the look-alike first
+    assert "test-key" not in "".join(saved) + (results / "second-qwen3_32b.meta.json").read_text()
+    out = capsys.readouterr().out
+    assert "look-alikes the first model called a notice: 1, asked 1, caught 1" in out
+    assert "real notices the first model called a notice: 1, asked 1, doubted 1" in out
+    second_json = json.loads((folder / "second.json").read_text())
+    assert second_json["tesseract"] and "{text}" in second_json["prompt"]

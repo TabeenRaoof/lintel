@@ -257,6 +257,32 @@ def _summary_line(label: str, summary: Summary, counts_only: bool) -> str:
     )
 
 
+def year_out_of_range(result: dict) -> str | None:
+    """
+    Did the model give a year outside 1990-2099? "ignored" on a page it called not a notice
+    (decision 72), "failed" on a notice (the answer is rejected: check failed), else None.
+    """
+    if result.get("model_year_out_of_range") is not None:
+        return "ignored"
+    error = result.get("error") or ""
+    if "tax_year" in error and "than_equal" in error:  # pydantic's range error
+        return "failed"
+    return None
+
+
+def model_section(rows: list[dict]) -> list[str]:
+    """Two counts that only a model produces, as quality signals (decisions 55 and 72)."""
+    out_of_range = Counter(year_out_of_range(row["result"]) for row in rows)
+    model_only = [row for row in rows if "model_only_noa" in row["result"].get("issues", [])]
+    real_notices = sum(row["true_class"] in NOA_CLASSES for row in model_only)
+    return [
+        f"- Years outside 1990–2099: {out_of_range['ignored']} on pages the model called not a "
+        f"notice (ignored), {out_of_range['failed']} on notices (check failed).",
+        f"- NOA by the model only (no NOA page found by plain code, flagged for the caseworker): "
+        f"{len(model_only)}, of which {real_notices} really are notices.",
+    ]
+
+
 def build_report(rows: list[dict], title: str, backend_info: dict | None = None) -> str:
     """A Markdown report: overall, by input type, by dataset."""
     is_real = any(row["dataset"] == "real" for row in rows)
@@ -280,6 +306,8 @@ def build_report(rows: list[dict], title: str, backend_info: dict | None = None)
             "column. The upper bound is what the rate could still be, given the sample size."
         )
     lines += ["", "## Overall", "", header, _summary_line("All", summarize(rows), counts_only)]
+    if any(row["result"].get("source") == "vlm" for row in rows):
+        lines += ["", *model_section(rows)]
 
     lines += ["", "## By input type", "", header]
     for input_type, group in group_rows(rows, "input_type").items():

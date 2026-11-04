@@ -28,9 +28,9 @@ import httpx
 import numpy as np
 import pymupdf
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from lintel.verification.contract import CheckResult, DocumentClass, Source
+from lintel.verification.contract import NOA_CLASSES, CheckResult, DocumentClass, Source
 from lintel.verification.pipeline import RulesVerifier
 
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
@@ -49,13 +49,42 @@ Look at this page and answer in JSON with these fields:
 - confidence: how sure you are, from 0 to 1."""
 
 
+YEAR_MIN, YEAR_MAX = 1990, 2099
+NOTICE_VALUES = {document_class.value for document_class in NOA_CLASSES}
+
+
+def drop_year_off_notices(data, class_field: str) -> tuple[object, int | None]:
+    """
+    A year outside 1990-2099 on a page the model says isn't a notice is dropped instead of
+    failing the whole answer (decision 72). The year only matters on notices, and rejecting the
+    answer turned letters into failed checks, which let them through (gemma3:4b: 32 letters and
+    invoices given years from 1971 to 1989). On a notice, the year still has to be in range.
+
+    Returns the answer to validate and the dropped year (None if nothing was dropped).
+    """
+    if not isinstance(data, dict) or data.get(class_field) in NOTICE_VALUES:
+        return data, None
+    year = data.get("tax_year")
+    if isinstance(year, int) and not YEAR_MIN <= year <= YEAR_MAX:
+        return {**data, "tax_year": None}, year
+    return data, None
+
+
 class ModelAnswer(BaseModel):
     """The JSON the model must return. Anything else is rejected."""
 
     document_class: DocumentClass
     looks_like: str | None = None
-    tax_year: int | None = Field(default=None, ge=1990, le=2099)
+    tax_year: int | None = Field(default=None, ge=YEAR_MIN, le=YEAR_MAX)
     confidence: float | None = Field(default=None, ge=0, le=1)
+    # Not from the model: the year drop_year_off_notices() dropped, kept to count.
+    ignored_tax_year: int | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def ignore_year_off_notices(cls, data):
+        data, dropped = drop_year_off_notices(data, "document_class")
+        return {**data, "ignored_tax_year": dropped} if isinstance(data, dict) else data
 
 
 # The same shape as a JSON schema, for Ollama's structured outputs.
@@ -175,12 +204,18 @@ class VisionVerifier:
                 "tax_year": answer.tax_year,
                 "body_tax_year": None,
                 "model_self_report": answer.confidence,
+                "model_year_out_of_range": answer.ignored_tax_year,
             }
         )
 
     def describe(self) -> dict:
         """Model details as reported by the Ollama server itself, not our own config."""
-        info = {"backend": self.name, "model": self.model, "image_max_side": self.image_max_side}
+        info = {
+            "backend": self.name,
+            "model": self.model,
+            "image_max_side": self.image_max_side,
+            "tesseract": self.rules.describe().get("tesseract"),  # the rules part reads pages
+        }
         try:
             version = self.client.get(f"{self.base_url}/api/version").json()
             shown = self.client.post(f"{self.base_url}/api/show", json={"model": self.model})
@@ -232,5 +267,6 @@ class ReplayVisionVerifier(VisionVerifier):
             "backend": self.name,
             "model": self.model,
             "image_max_side": self.image_max_side,
+            "tesseract": self.rules.describe().get("tesseract"),  # this machine's, not the Spark's
             "recorded": self.meta,
         }

@@ -227,3 +227,25 @@ The slot took place on Nov 3, not Nov 4. Tabeen ran the kit; Claude helped over 
 - Claude's choices in decision 71.
 - Upload `data/spark-s2/lintel-s2.zip` to Google Drive for the session.
 
+
+## 2026-11-03 (evening): Tabeen's decisions, built
+
+Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71; new 72, 73, 74).
+
+**Done**
+- **Decision 72 (year rule, option b):** a year outside 1990–2099 on a page the model calls not a notice is dropped and counted (`model_year_out_of_range`), instead of failing the whole answer; on a notice it still fails. Same rule for the batch page labels. Every model report now counts years out of range and NOAs seen by the model only.
+- **Decision 55 (option C):** model says NOA, plain code finds no NOA page: the upload passes with a caseworker-only flag, `model_only_noa`.
+- **Decision 68:** every caseworker download (slot PDF or single file) writes one `caseworker_download` audit row, after the agency check.
+- **Decision 62:** checked that 66's privacy changes are in the code and tested: "Don't use" files deleted at confirmation, unconfirmed batches deleted after 7 days, JPEG and PNG metadata removed.
+- **Decision 67:** the photo demo batch already meets Tabeen's condition: P01 (rules split it, the model sorted it right) and P15 (the housing-office letter).
+- **Decision 71, amendments:** `load.py` runs every level twice and reports ranges, with a new results file per run and a `--note`; `second.py` (optional, at most 50 minutes) asks `qwen3:32b`, thinking off, about the text of the pages `gemma3:4b` called a notice; the kit carries page 1's text as the rules read it on the Mac (Tesseract version recorded). Each model's report now records the Tesseract version too. Runbook updated.
+- Tests: year rule (both paths and the batch labels), the caseworker flag, the download audit rows, `load.py` rounds and ranges, `second.py` against a fake server.
+- **Re-scored** (results.md): `gemma3:4b` misses 39 → 7 of 317, failed checks 32 → 0; false rejections and year errors unchanged. All 7 remaining misses now carry the caseworker flag. No other stored result had a year out of range, so their numbers stand. The old reports are kept in `eval_results/before-decision-72/`.
+- **Mac throughput baseline** (gemma3:4b, two rounds per level): Ollama's default (1 at a time) gives 18–25 pages a minute at every level; 4 at a time with a 4,096-token context gives the Mac's best, 28–30 pages a minute, with each of 16 people waiting about 35 s. 16 at a time adds nothing, and with Ollama's own context choice (32k per request) it slowed to 8–19 pages a minute on 32 GB. Ollama is back on its defaults.
+- **Found:** `gemma3:4b` called 21 look-alikes NOAs (14 were warned for another reason); `second.py` asks about all 21 and the real notices it passed.
+- **Secrets and data check** (decision 74), files and all 43 commits: no data or results folders, no `.env`, no images or PDFs, no key-like strings; `.env.example` holds placeholders only; no GitHub remote yet.
+- Kit rebuilt: `data/spark-s2/lintel-s2.zip` (153 MB, 616 pages and their texts, `second.py`). 184 Python tests and 25 front-end tests pass.
+
+**For Tabeen (Nov 4 session)**
+- Upload the new `data/spark-s2/lintel-s2.zip` to Google Drive (it replaces yesterday's).
+- Batch 2 print pack: its size and mix to decide before it's built.
