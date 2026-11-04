@@ -205,7 +205,7 @@ Seconds are the median wait per page. No errors in any run.
 
 ## The Spark, session 2 (Nov 4)
 
-gemma3:4b through Open WebUI's Ollama passthrough, the only access students get. Ollama 0.40.13, as on the Mac, and the same model file (digest `68ceab7e468a31c9…`, a full match). Synthetic pages stamped SPECIMEN only. The answers (A2), the second opinion (A3) and the app on the Spark (B) are written up once the results file is back on the Mac.
+gemma3:4b through Open WebUI's Ollama passthrough, the only access students get. Ollama 0.40.13, as on the Mac, and the same model file (digest `68ceab7e468a31c9…`, a full match). Synthetic pages stamped SPECIMEN only. The second opinion (A3) didn't run. Results in `eval_results/spark-s2/` (gitignored).
 
 ### Speed (A1, `load.py`, two rounds)
 
@@ -224,6 +224,26 @@ Seconds are the median wait per page. No errors. Warm-up 5.3 s. Round by round: 
 - **Steady:** round 2 lost 1% (the Mac: 9% at its best).
 - **Why it doesn't grow, not settled.** The organizer says the server is left at Ollama's automatic setting and expects 4 at a time. Measured, it behaved as one at a time. The Mac, on the same Ollama version with the setting left unset, also worked on one at a time (the default column), so the simplest reading is that the automatic setting gives one at a time here too. Not confirmed: the value in Ollama's log wasn't checked (reading the journal needs the `adm` group), and Open WebUI's passthrough in between wasn't ruled out.
 - The passthrough answered `/api/ps` with an HTTP error, so the runner and the loaded model's size weren't recorded.
+
+### Answers (A2, `ask.py`, scored on the Mac with `score.py`)
+
+All 616 pages answered, no errors, 4.9 s median wait at 4 at a time (the Mac's recording on Nov 3, at Ollama's default: 10.0 s). Scored exactly like the Mac's recording: the rules part runs on the Mac (Tesseract 5.5.4), and only the model's answers differ.
+
+| Set | Machine | False rejections | Misses | Year errors | Check failed |
+| --- | --- | --- | --- | --- | --- |
+| Test (600) | Mac | 3/283 = 1.1% | 7/317 = 2.2% | 10/355 = 2.8% | 0 |
+| Test (600) | Spark | 3/283 = 1.1% | 8/317 = 2.5% | 10/355 = 2.8% | 0 |
+| Print (16) | Mac | 3/11 | 1/5 | 1/13 | 0 |
+| Print (16) | Spark | 3/11 | 1/5 | 1/13 | 0 |
+
+- **Same model file, same settings, slightly different answers:** the answer text is identical on 536 of 616 pages, the document type on 597, the tax year on 588. The Mac's recording predates the per-request context, but on the Mac that setting changed no type or year on 40 pages, so the differences are most likely the hardware's arithmetic (temperature 0 still flips close calls).
+- **What the applicant sees changed on 1 page of 616:** `agency-letter-0124`, a look-alike letter both machines called an NOA. The Mac read 2024 and warned (wrong year); the Spark read 2025 and didn't. A different result in 45 items, but the same applicant warning in the other 615.
+- **All 8 Spark misses carry the caseworker flag** (`model_only_noa`), as all 7 on the Mac do: six look-alike letters and two GST/HST notices.
+- Years outside 1990–2099: 32 on pages called not a notice (ignored), none on notices, as on the Mac.
+
+### The app on the Spark (B): Tesseract didn't install
+
+The organizer allowed it (Q1). The Python packages installed, but Tesseract didn't: `apt-get download` picked Ubuntu Pro's security build of `tesseract-ocr` and `libtesseract5` (`5.3.4-1ubuntu0.1~esm1`, from `esm.ubuntu.com`), which needs credentials only the administrator can read (401 Unauthorized). The other eight packages downloaded. `setup_app.sh` then printed "none" under missing libraries because the program wasn't there to check, and the app's own check failed (`TesseractNotFoundError`). So the app ran without OCR: text PDFs could be read, photos and scans couldn't.
 
 ### The organizer's answers (Nov 4, as Tabeen relayed them)
 
