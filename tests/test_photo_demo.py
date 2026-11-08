@@ -65,11 +65,16 @@ def test_the_photo_demo_pack_is_cleaned_and_its_readme_compares_the_checkers(tmp
     print_dir.mkdir()
     write_print_pack(print_dir)
 
-    lines = build(print_dir, out, date(2026, 11, 12), ["P01", "P14"], model=None)
+    lines = build(print_dir, out, date(2026, 11, 12), ["P01", "P14", "G01"], model=None)
 
     batch = sorted(path.name for path in (out / "batch").iterdir())
-    assert batch == ["P01-noa-2024-p1.jpg", "P01-noa-2024-p2.jpg", "P14-t4-slip-p1.jpg"]
-    for path in (out / "all").iterdir():
+    assert batch == [
+        "G01-invoice.pdf",
+        "P01-noa-2024-p1.jpg",
+        "P01-noa-2024-p2.jpg",
+        "P14-t4-slip-p1.jpg",
+    ]
+    for path in (out / "all").glob("*.jpg"):
         with Image.open(path) as image:
             assert len(image.getexif()) == 0  # copied like an upload: no location
 
@@ -79,10 +84,14 @@ def test_the_photo_demo_pack_is_cleaned_and_its_readme_compares_the_checkers(tmp
     photos = "P01-noa-2024-p1.jpg, P01-noa-2024-p2.jpg"
     assert f"| P01 | 2024 NOA, 2 pages | {photos} | A | A ✓ |" in lines
     assert "| P14 | T4 slip for 2024 | P14-t4-slip-p1.jpg | not needed | not needed ✓ |" in lines
+    # The invoice chosen by mistake is flagged and left out of both slots.
+    invoice = "Invoice, chosen by mistake (generated PDF)"
+    assert f"| G01 | {invoice} | G01-invoice.pdf | not needed | not needed ✓ |" in lines
     # And check each one right on its own.
     assert "| P01 | 2024 NOA, 2 pages | no warning | no warning ✓ |" in lines
     assert "| P14 | T4 slip for 2024 | a warning | not_noa ✓ |" in lines
-    assert "- Rules: wrongly warned 0 of 1 NOAs; let 0 of 1 wrong documents through" in readme
+    assert f"| G01 | {invoice} | a warning | not_noa ✓ |" in lines
+    assert "- Rules: wrongly warned 0 of 1 NOAs; let 0 of 2 wrong documents through" in readme
 
 
 def test_a_document_not_in_the_print_pack_is_refused(tmp_path):

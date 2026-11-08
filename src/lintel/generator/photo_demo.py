@@ -15,13 +15,19 @@ gitignored (guardrail 4).
 
 The output folder holds:
   batch/      the files one adult would choose at once: the live batch-upload demo
-  all/        every photographed document, for one-at-a-time uploads
+  all/        every photographed document, for one-at-a-time uploads, plus G01 (below)
   README.md   what each file is and what it should get, then, side by side, what the rules and
               the model did: how each sorted the batch, and how each checked every document.
+
+G01 is the one file that isn't a photo: an invoice from an invented company, made by the
+generator (SPECIMEN-stamped) and saved as a PDF. It is the document chosen by mistake, to show
+that the batch flags what fits nothing in the application and leaves it out (Tabeen, Nov 7). On
+stage it stands in for something like a driver's licence, which the generator never makes.
 """
 
 import argparse
 import json
+import random
 import statistics
 import time
 from dataclasses import dataclass
@@ -33,16 +39,27 @@ from lintel.app.config import Settings
 from lintel.app.services import application_date_now
 from lintel.app.storage import detect_type, without_metadata
 from lintel.evaluation.backends import make_verifier
-from lintel.evaluation.manifest import ManifestItem, load_manifest, should_pass
-from lintel.verification.contract import NOA_CLASSES, applicant_issues
+from lintel.evaluation.manifest import (
+    Dataset,
+    InputType,
+    ManifestItem,
+    load_manifest,
+    should_pass,
+)
+from lintel.generator.fake_data import make_faker
+from lintel.generator.negatives import build_invoice
+from lintel.generator.stamp import save_pdf
+from lintel.verification.contract import NOA_CLASSES, DocumentClass, applicant_issues
 from lintel.verification.decide import verify_document
 from lintel.verification.grouping import group_pages
 from lintel.verification.pages import BatchFile, make_page_classifier
 from lintel.verification.year_rule import required_slots
 
 # The live batch: two NOAs that fill both slots, plus the wrong documents people upload
-# (last year's notice, a T4, the housing office's own letter, the GST/HST look-alike).
-DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16"]
+# (last year's notice, a T4, the housing office's own letter, the GST/HST look-alike) and a
+# document that has nothing to do with the application (G01, chosen by mistake).
+DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16", "G01"]
+MISTAKE_ID = "G01"
 
 FILE_STEMS = {
     "noa": "noa-{year}",
@@ -89,6 +106,21 @@ def load_documents(print_dir: Path, out_dir: Path) -> list[PhotoDocument]:
     return documents
 
 
+def mistaken_document(out_dir: Path, accepted_years: list[int]) -> PhotoDocument:
+    """G01: a generated invoice, the same one every time (fixed seed), saved to out_dir/all."""
+    target = out_dir / "all" / f"{MISTAKE_ID}-invoice.pdf"
+    save_pdf(build_invoice(random.Random(1107), make_faker(1107)), target)  # stamped, or refused
+    item = ManifestItem(
+        id=f"generated-invoice-{MISTAKE_ID}",
+        files=[target.name],
+        dataset=Dataset.EASY_NEGATIVE,
+        input_type=InputType.TEXT_PDF,
+        true_class=DocumentClass.OTHER,
+        accepted_years=accepted_years,
+    )
+    return PhotoDocument(MISTAKE_ID, "Invoice, chosen by mistake (generated PDF)", item, [target])
+
+
 def slot_options(application_date: date) -> list[SlotOption]:
     """The demo application's slots, with made-up ids (1, 2) for propose_slot()."""
     return [
@@ -125,7 +157,7 @@ def sort_batch(classifier, documents: list[PhotoDocument], options) -> tuple[dic
     """
     files, owner = [], []
     for document in documents:
-        files += [BatchFile(path, is_pdf=False) for path in document.files]
+        files += [BatchFile(path, is_pdf=path.suffix == ".pdf") for path in document.files]
         owner += [document.id] * len(document.files)
     letters = {option.slot_id: option.slot for option in options}
 
@@ -194,7 +226,9 @@ def build(
     model: str | None,
 ) -> list[str]:
     """Write the pack and its README; returns the README lines."""
+    options = slot_options(application_date)
     documents = load_documents(print_dir, out_dir)
+    documents.append(mistaken_document(out_dir, options[0].years))
     known = {document.id for document in documents}
     if unknown := sorted(set(batch_ids) - known):
         raise ValueError(f"Not in the print pack: {', '.join(unknown)}")
@@ -204,13 +238,12 @@ def build(
         raise ValueError(f"A batch can hold at most {max_files} files.")
 
     (out_dir / "batch").mkdir(exist_ok=True)
-    for old in (out_dir / "batch").glob("*.jpg"):
+    for old in [*(out_dir / "batch").glob("*.jpg"), *(out_dir / "batch").glob("*.pdf")]:
         old.unlink()
     for document in batch:
         for path in document.files:
             (out_dir / "batch" / path.name).write_bytes(path.read_bytes())
 
-    options = slot_options(application_date)
     checkers = {"Rules": ("rules", "rules")}
     if model:
         checkers[f"Model ({model})"] = (f"vlm:{model}", f"vlm:{model}")
@@ -231,8 +264,9 @@ def build(
         "",
         f"Made for an application dated {application_date.isoformat()} with one adult; the "
         f"slots ask for {slot_text}. The photos are Tabeen's iPhone photos of the printed print "
-        "pack (data/print), copied as an upload stores them (no metadata). True answers come "
-        "from the generator.",
+        "pack (data/print), copied as an upload stores them (no metadata). G01 is a generated "
+        "invoice (PDF), the document chosen by mistake: the batch should flag it and leave it "
+        "out. True answers come from the generator.",
         "",
         "## 1. Upload everything at once (the live demo)",
         "",
@@ -252,7 +286,7 @@ def build(
     lines += [
         "",
         *(
-            f"- {label}: sorted {sum(len(d.files) for d in batch)} photos in "
+            f"- {label}: sorted {sum(len(d.files) for d in batch)} files in "
             f"{sort_seconds[label]:.1f} s."
             for label in labels
         ),
@@ -281,9 +315,9 @@ def build(
             for label in labels
         ),
         "",
-        "Sixteen documents are far too few for a rate: they show a direction. The print pack's "
-        "first batch is in the training split (dataset v2 spec), so a fine-tuned model shown on "
-        "it is being shown pages it learned from.",
+        f"{len(documents)} documents are far too few for a rate: they show a direction. The "
+        "print pack's first batch is in the training split (dataset v2 spec), so a fine-tuned "
+        "model shown on it is being shown pages it learned from.",
         "",
     ]
     (out_dir / "README.md").write_text("\n".join(lines))

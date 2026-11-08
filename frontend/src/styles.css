@@ -1170,3 +1170,7 @@ fieldset.members legend {
   margin: 0;
   font-weight: 600;
 }
+
+.batch-flag {
+  margin: var(--space-1) 0 0;
+}

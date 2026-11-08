@@ -219,11 +219,10 @@ PAGE_SCHEMA = {
     "required": ["doc_type", "page_role", "shows_line_23600", "tax_year", "readable"],
 }
 
-MODEL_LOOKS_LIKE = {
-    PageType.OTHER_CRA: "another tax-agency document",
-    PageType.HOUSING_LETTER: "letter from a housing office",
-    PageType.PAY_STUB: "pay stub",
-}
+# What the applicant's table says for every page the model calls something other than an NOA.
+# Its doc_type is the nearest of six answers, so on Nov 7 gemma3:4b called an invoice "other_cra"
+# and a business letter "housing_letter"; the table only says what the batch acts on (Tabeen).
+MODEL_NOT_NOA = "not a Notice of Assessment"
 
 
 def page_images(file: BatchFile) -> list[Image.Image]:
@@ -294,7 +293,7 @@ class VisionPageClassifier:
                         **labels.model_dump(),
                         file_index=file_index,
                         page_in_file=page_in_file,
-                        looks_like=MODEL_LOOKS_LIKE.get(labels.doc_type),
+                        looks_like=None if labels.doc_type in NOA_PAGE_TYPES else MODEL_NOT_NOA,
                     )
                 )
         return result

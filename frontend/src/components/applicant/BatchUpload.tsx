@@ -95,6 +95,7 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
   }
 
   const chosenCount = proposal ? Object.values(choices).filter((value) => value !== DONT_USE).length : 0
+  const leftOutCount = proposal ? proposal.documents.length - chosenCount : 0
 
   return (
     <section className="batch-section" aria-labelledby="batch-heading">
@@ -219,6 +220,12 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
                       </td>
                       <td>
                         <p className="batch-label">{doc.label}</p>
+                        {doc.reason === 'not_noa' && (
+                          // Something chosen by mistake (an invoice, an ID): flagged, left out by default.
+                          <p className="batch-flag">
+                            <span className="badge badge-warning">Not part of this application</span>
+                          </p>
+                        )}
                         {doc.note && <p className="hint">{doc.note}</p>}
                       </td>
                       <td>
@@ -244,6 +251,9 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
               </tbody>
             </table>
           </div>
+          {leftOutCount > 0 && (
+            <p className="hint">Anything set to "Don't use" is deleted when you finish. We don't keep a copy.</p>
+          )}
           <div className="button-row">
             <button type="button" className="button button-primary" onClick={handleConfirm}>
               {chosenCount ? `Add ${plural(chosenCount, 'document')}` : 'Finish without adding'}

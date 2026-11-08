@@ -37,7 +37,7 @@ const PROPOSAL: BatchProposal = {
     {
       index: 0,
       label: 'T4 slip',
-      note: 'Not needed for this application.',
+      note: 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.',
       reason: 'not_noa',
       proposed_slot_id: null,
       pages: [{ index: 0, file_name: 't4.pdf', page_in_file: 1 }],
@@ -80,7 +80,25 @@ describe('BatchUpload', () => {
     expect(screen.getByAltText('IMG_0003.HEIC, page 1').getAttribute('src')).toBe(
       '/api/apply/tok/batch/7/pages/3/thumbnail',
     )
-    expect(screen.getByText('Not needed for this application.')).toBeTruthy()
+    expect(screen.getByText(/If it is a Notice of Assessment, choose its slot/)).toBeTruthy()
+  })
+
+  it('flags a document that fits nothing in the application, and says what happens to it', async () => {
+    upload.mockResolvedValue(PROPOSAL)
+    const { user } = setup()
+
+    await user.upload(screen.getByLabelText('Choose all your files'), photo('IMG_0003.HEIC'))
+    await user.click(screen.getByRole('button', { name: 'Sort 1 file' }))
+
+    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
+    expect(within(rows[0]).queryByText('Not part of this application')).toBeNull()
+    expect(within(rows[1]).getByText('Not part of this application')).toBeTruthy()
+    const deleted = /Anything set to "Don't use" is deleted when you finish/
+    expect(screen.getByText(deleted)).toBeTruthy()
+
+    // Once every document goes somewhere, nothing is deleted, so the line goes.
+    await user.selectOptions(screen.getByLabelText('Use T4 slip for'), '12')
+    expect(screen.queryByText(deleted)).toBeNull()
   })
 
   it("sends the applicant's corrections and reports each slot's result", async () => {

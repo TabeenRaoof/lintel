@@ -17,7 +17,13 @@ from PIL import ExifTags, Image, ImageOps, PngImagePlugin
 from sqlalchemy import select
 
 from lintel.app import models
-from lintel.app.batch import SlotOption, batch_folder, propose_slot, purge_expired_batches
+from lintel.app.batch import (
+    SlotOption,
+    batch_folder,
+    describe,
+    propose_slot,
+    purge_expired_batches,
+)
 from lintel.app.config import Settings
 from lintel.app.db import Base, make_engine, make_session_factory
 from lintel.app.main import create_app
@@ -289,7 +295,25 @@ def test_vision_classifier_asks_once_per_page_with_the_v2_schema(tmp_path):
         (1, PageType.HOUSING_LETTER),
         (2, PageType.HOUSING_LETTER),
     ]
-    assert pages[0].looks_like == "letter from a housing office"
+    # The applicant's table doesn't repeat the model's guess of what it is (Nov 7).
+    assert pages[0].looks_like == "not a Notice of Assessment"
+
+
+def test_the_table_says_what_the_model_saw_only_as_far_as_it_matters():
+    """An invoice the model called "another tax-agency document" is shown as not an NOA, with
+    no year after it; the rules' own labels name the document."""
+    options = [SlotOption(1, "A", [2024])]
+    model_row = {
+        "doc_type": "other_cra",
+        "tax_year": 2024,
+        "looks_like": "not a Notice of Assessment",
+        "reason": "not_noa",
+    }
+    label, note = describe(model_row, options)
+    assert label == "Not a Notice of Assessment"
+    assert note == 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.'
+    rules_row = {**model_row, "looks_like": "T4 slip"}
+    assert describe(rules_row, options)[0] == "T4 slip, tax year 2024"
 
 
 # ---------------------------------------------------------------------------
@@ -453,7 +477,7 @@ def test_batch_proposes_slots_in_a_sorted_table_and_confirming_fills_them(tmp_pa
     assert [row["proposed_slot_id"] for row in rows] == [a_id, b_id, None, None]
     assert [row["reason"] for row in rows] == ["matches", "matches", "wrong_year", "not_noa"]
     assert rows[0]["label"] == f"Notice of Assessment, tax year {a_year}"
-    assert rows[3]["label"] == "T4 slip" and rows[3]["note"] == "Not needed for this application."
+    assert rows[3]["label"] == "T4 slip" and rows[3]["note"].startswith('Set to "Don\'t use".')
     assert rows[0]["pages"] == [{"index": 2, "file_name": "file2.pdf", "page_in_file": 1}]
 
     answers = {row["index"]: row["proposed_slot_id"] for row in rows}

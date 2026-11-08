@@ -36,7 +36,7 @@ from lintel.app import models, services
 from lintel.app.services import InvalidRequest, NotFound
 from lintel.app.storage import UploadRejected, store_files
 from lintel.verification.grouping import GroupedDocument, group_pages
-from lintel.verification.pages import BatchFile, PageType, TooManyPages
+from lintel.verification.pages import MODEL_NOT_NOA, BatchFile, PageType, TooManyPages
 
 THUMBNAIL_SIDE = 320
 
@@ -102,11 +102,13 @@ def describe(document: dict, options: list[SlotOption]) -> tuple[str, str | None
     label = TYPE_LABELS[PageType(document["doc_type"])]
     if document["looks_like"] and document["doc_type"] not in ("noa", "reassessment"):
         label = document["looks_like"][:1].upper() + document["looks_like"][1:]
-    if document["tax_year"] is not None:
+    # No year after the model's "Not a Notice of Assessment": it reads as "not the 2024 NOA".
+    if document["tax_year"] is not None and document["looks_like"] != MODEL_NOT_NOA:
         label = f"{label}, tax year {document['tax_year']}"
     notes = {
         "matches": None,
-        "not_noa": "Not needed for this application.",
+        # The row is also tagged "Not part of this application" (BatchUpload.tsx).
+        "not_noa": 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.',
         "year_not_found": "We couldn't read the tax year. Choose the year it's for.",
         "wrong_year": f"This application needs tax years {years_text}.",
     }

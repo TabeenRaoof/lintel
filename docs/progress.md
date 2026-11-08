@@ -287,3 +287,18 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - Fix `setup_app.sh` (download the regular archive's build; fail loudly when Tesseract is missing), only if the app should run on the Spark on Nov 12 (Tabeen's call; depends on Q2 and Q3).
 - Tabeen approves (or changes) the slide rule; Claude fills in version B and drafts its "why" line from the organizer's answer and the measurement.
 - Remaining organizer questions (Q2, Q3, Q4, Q6, Q7) when Tabeen has them.
+
+## 2026-11-07: a document chosen by mistake (demo scenario)
+
+**Done** (decision 75)
+- Tabeen asked for a demo scenario: a document the application didn't ask for, picked up from the folder by mistake (e.g. a driver's licence), flagged so the applicant can leave it out. The batch already left such documents out ("Don't use", deleted at confirmation); now it shows it.
+- The stand-in is a generated invoice from an invented company (`G01-invoice.pdf`, SPECIMEN-stamped) in the photo demo pack's batch, since the generator never makes IDs. Talk track in the presentation outline, step 6.
+- Found first: gemma3:4b gives non-NOA pages the nearest type from its list (an invoice as "another tax-agency document", a business letter as "a letter from a housing office"); both were still left out. The table now says "Not a Notice of Assessment" for any page the model calls not an NOA; the rules keep their own labels.
+- The row gets a "Not part of this application" badge, and a line under the table says anything set to "Don't use" is deleted when the applicant finishes.
+- Checked in Chrome on the Mac with gemma3:4b sorting the 11-file batch: the invoice row comes out as intended. But page 3 of P02, a real NOA page that the model called not an NOA, got the same badge. The rest matches Nov 4: P02 split into three, P15 (the letter) proposed for Slot B, P01 page 1 read as 2004. The photo demo pack's README (rules, Gemma 4 12B) has G01 right with both; its P13 flipped back between runs (results.md).
+
+**Next**
+- Tabeen reviews the wording (the note and the line under the table) in the browser.
+- The kit zip has it for Nov 9; on the Spark, the batch is 11 files.
+- Still open: the fix for several documents in one slot (Slot B), which the same batch demo depends on. The badge on P02's page 3 comes from the same sorting errors (photo-reading fixes, later).
+

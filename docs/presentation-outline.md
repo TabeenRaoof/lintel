@@ -24,7 +24,8 @@ Use the demo pack: eight named synthetic files, each checked in advance (`python
 3. Upload a wrong-year NOA: the warning names the year found and the year needed.
 4. Upload a T4: "this looks like a T4 slip".
 5. Upload two phone photos of an NOA, one sideways: passes.
-6. Caseworker signs in: the queue (oldest first), the application, each adult's checklist, the flagged T4, an override with a note, the audit log.
+6. Upload everything at once (the photo demo pack's `batch/`: 10 photos and one PDF). The table sorts the pages into documents and proposes a slot for each. The invoice (G01) is tagged "Not part of this application" and set to "Don't use". Say: "Say that was your driver's licence, picked up with everything else in the folder. It's flagged and left out, and when you finish it's deleted, with no copy kept. If we got it wrong, you choose the slot yourself." (Decision 75; the stand-in is an invoice because the generator never makes IDs.)
+7. Caseworker signs in: the queue (oldest first), the application, each adult's checklist, the flagged T4, an override with a note, the audit log.
 
 ## 4. The numbers (2 min)
 
