@@ -1,9 +1,11 @@
 """
 Batch upload for one adult (decision 62).
 
-  1. create_batch(): store the files (same safety rules as any upload), label every page (the
-     page classifier), group the pages into documents (grouping.py) and propose a slot for each
-     document (propose_slot). Grouping and proposals are plain code. Nothing goes into a slot yet.
+  1. create_batch(): store the files (same safety rules as any upload), set aside files that
+     repeat another file's pages (find_repeats), label every other page (the page classifier),
+     group the pages into documents (grouping.py) and propose a slot for each document
+     (propose_slot). All of it plain code but the page labels (sort_files). Nothing goes into a
+     slot yet.
   2. The applicant sees the documents in a table sorted by slot, and confirms or corrects where
      each one goes (or leaves it out).
   3. confirm_batch(): every document the applicant put in a slot goes through upload_document(),
@@ -18,9 +20,11 @@ What a batch keeps (decision 66):
   In both cases the batch row keeps only its outline (status, dates, classifier): the file
   names, page labels and document list are cleared.
 
-The parts worth reading closely (Walkthrough): propose_slot() and confirm_batch().
+The parts worth reading closely (Walkthrough): propose_slot(), find_repeats() and
+confirm_batch().
 """
 
+import hashlib
 import io
 import shutil
 from dataclasses import dataclass
@@ -36,7 +40,7 @@ from lintel.app import models, services
 from lintel.app.services import InvalidRequest, NotFound
 from lintel.app.storage import UploadRejected, store_files
 from lintel.verification.grouping import GroupedDocument, group_pages
-from lintel.verification.pages import MODEL_NOT_NOA, BatchFile, PageType, TooManyPages
+from lintel.verification.pages import BatchFile, PageReading, PageType, TooManyPages
 
 THUMBNAIL_SIDE = 320
 
@@ -63,6 +67,7 @@ def propose_slot(document: GroupedDocument, options: list[SlotOption]) -> tuple[
       1. the slot whose preferred year is the document's year,
       2. else a slot that also accepts that year (the early-year window),
       3. else none: "wrong_year".
+    No year: "year_not_found", or "years_differ" when its pages show different years.
     Two documents may get the same slot (an NOA and its reassessment): both are uploaded, the
     reassessment last, and the existing rule flags the pair for the caseworker.
     """
@@ -72,7 +77,8 @@ def propose_slot(document: GroupedDocument, options: list[SlotOption]) -> tuple[
         return None, "not_noa"
     year = document.tax_year
     if year is None:
-        return None, "year_not_found"
+        # Its pages may show years that tie (grouping.GroupedDocument.tax_year).
+        return None, "years_differ" if len(document.years) > 1 else "year_not_found"
     for option in options:
         if option.years[0] == year:
             return option.slot_id, "matches"
@@ -99,17 +105,24 @@ def describe(document: dict, options: list[SlotOption]) -> tuple[str, str | None
     reason = document["reason"]
     if reason == "unreadable":
         return "Couldn't read this page", "Take a clearer photo, or choose where it goes."
+    is_noa = document["doc_type"] in ("noa", "reassessment")
     label = TYPE_LABELS[PageType(document["doc_type"])]
-    if document["looks_like"] and document["doc_type"] not in ("noa", "reassessment"):
+    if document["looks_like"] and not is_noa:
         label = document["looks_like"][:1].upper() + document["looks_like"][1:]
-    # No year after the model's "Not a Notice of Assessment": it reads as "not the 2024 NOA".
-    if document["tax_year"] is not None and document["looks_like"] != MODEL_NOT_NOA:
+    # A year only after an NOA: after "Not a Notice of Assessment" it would read as "not the
+    # 2024 NOA", and a T4 has a year of its own.
+    if document["tax_year"] is not None and is_noa:
         label = f"{label}, tax year {document['tax_year']}"
+    # Rows tagged in the table (BatchUpload.tsx): "not_noa" ("Not part of this application")
+    # and "duplicate" ("Duplicate").
     notes = {
         "matches": None,
-        # The row is also tagged "Not part of this application" (BatchUpload.tsx).
         "not_noa": 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.',
+        "duplicate": (
+            f"The same pages as {document.get('duplicate_of')}, so it's set to \"Don't use\"."
+        ),
         "year_not_found": "We couldn't read the tax year. Choose the year it's for.",
+        "years_differ": "We read different tax years on its pages. Choose the year it's for.",
         "wrong_year": f"This application needs tax years {years_text}.",
     }
     return label, notes[reason]
@@ -126,6 +139,131 @@ def slot_options(member: models.HouseholdMember, application: models.Application
 # ---------------------------------------------------------------------------
 # 1. Upload, label, group, propose
 # ---------------------------------------------------------------------------
+
+
+def page_fingerprints(file: BatchFile) -> list[str]:
+    """One fingerprint per page, equal only for exactly the same page: a photo's stored bytes
+    (its metadata is already gone, so the same photo saved twice matches), a PDF page's pixels
+    (so the same page in two PDF files matches). A PDF that won't open counts as one page; the
+    page classifier then says what's wrong with it."""
+    whole_file = [hashlib.sha256(file.path.read_bytes()).hexdigest()]
+    if not file.is_pdf:
+        return whole_file
+    try:
+        document = pymupdf.open(file.path)
+    except pymupdf.FileDataError:
+        return whole_file
+    with document:
+        if document.needs_pass:
+            raise ValueError("The PDF is password-protected.")
+        return [hashlib.sha256(page.get_pixmap(dpi=72).samples).hexdigest() for page in document]
+
+
+def find_repeats(fingerprints: list[list[str]]) -> dict[int, int]:
+    """
+    {file: the file it repeats}. A file repeats another when every one of its pages is also in
+    the other, and the other is longer, or as long and chosen first. So of two copies the first
+    stays, and a PDF holding page 1 alone repeats a PDF holding pages 1 to 3. Only exact copies:
+    a second photo of the same page is a new photo, and stays.
+    """
+    repeats: dict[int, int] = {}
+    for mine, my_pages in enumerate(fingerprints):
+        for theirs, their_pages in enumerate(fingerprints):
+            if theirs == mine or theirs in repeats:
+                continue
+            longer = len(their_pages) > len(my_pages) or (
+                len(their_pages) == len(my_pages) and theirs < mine
+            )
+            if longer and set(my_pages) <= set(their_pages):
+                repeats[mine] = theirs
+                break
+    return repeats
+
+
+def _row(
+    pages: list[PageReading], document: GroupedDocument, slot_id, reason, duplicate_of=None
+) -> dict:
+    """One document as the batch stores it."""
+    return {
+        "pages": [pages.index(page) for page in document.pages],
+        "doc_type": document.doc_type.value,
+        "tax_year": document.tax_year,
+        "readable": document.readable,
+        "looks_like": document.looks_like,
+        "proposed_slot_id": slot_id,
+        "reason": reason,
+        "duplicate_of": duplicate_of,  # the file it repeats, for the table's note
+    }
+
+
+def _keep_the_copy_that_fits(
+    repeats: dict[int, int], pages: list[PageReading], files: list[BatchFile]
+) -> None:
+    """Among identical photos, keep (take out of `repeats`) the one whose grouping makes the
+    fewest documents; on a tie, the first chosen. Changes `repeats` in place."""
+    for original in sorted(set(repeats.values())):
+        copies = sorted(
+            [original]
+            + [index for index, of in repeats.items() if of == original and not files[index].is_pdf]
+        )
+        if len(copies) < 2 or files[original].is_pdf:
+            continue
+
+        documents_if_kept = {}
+        for keep in copies:
+            left_out = (set(repeats) | set(copies)) - {keep}
+            grouped = group_pages(
+                [page for page in pages if page.file_index not in left_out], files
+            )
+            documents_if_kept[keep] = len(grouped)
+        best = min(copies, key=lambda keep: (documents_if_kept[keep], keep))
+        for index in copies:
+            if index == best:
+                repeats.pop(index, None)
+            else:
+                repeats[index] = best
+
+
+def sort_files(
+    files: list[BatchFile], names: list[str], classifier, options: list[SlotOption]
+) -> tuple[list[PageReading], list[dict]]:
+    """
+    Every page's labels, in upload order, and the documents with a proposed slot each.
+
+    A file that repeats another (find_repeats) isn't labelled again: its pages take the labels of
+    the pages they repeat, it stays out of grouping, and it becomes a document of its own,
+    "duplicate", with no slot proposed. The applicant can still choose one.
+
+    Of identical photos, the one kept is the one that joins its notice's other photos, since
+    photos group in the order they were chosen: a copy named "IMG_4521.jpg" comes first in a
+    file picker, away from the rest of its notice (_keep_the_copy_that_fits).
+    """
+    fingerprints = [page_fingerprints(file) for file in files]
+    repeats = find_repeats(fingerprints)
+    kept = [index for index in range(len(files)) if index not in repeats]
+
+    by_file: dict[int, list[PageReading]] = {index: [] for index in range(len(files))}
+    for page in classifier.classify([files[index] for index in kept]):
+        index = kept[page.file_index]
+        by_file[index].append(page.model_copy(update={"file_index": index}))
+    for index, original in repeats.items():
+        same = dict(zip(fingerprints[original], by_file[original], strict=True))
+        by_file[index] = [
+            same[fingerprint].model_copy(update={"file_index": index, "page_in_file": number})
+            for number, fingerprint in enumerate(fingerprints[index], start=1)
+        ]
+    pages = [page for index in range(len(files)) for page in by_file[index]]
+    _keep_the_copy_that_fits(repeats, pages, files)
+    kept = [index for index in range(len(files)) if index not in repeats]
+
+    documents = [
+        _row(pages, document, *propose_slot(document, options))
+        for document in group_pages([page for page in pages if page.file_index in kept], files)
+    ]
+    for index, original in sorted(repeats.items()):
+        copy = GroupedDocument(pages=by_file[index])
+        documents.append(_row(pages, copy, None, "duplicate", duplicate_of=names[original]))
+    return pages, documents
 
 
 def single_adult(application: models.Application) -> models.HouseholdMember:
@@ -164,40 +302,24 @@ def create_batch(
     folder = batch_folder(batch, application, storage_dir)
     stored = store_files(contents, folder, max_bytes=max_bytes, max_files=max_files)
     files = [BatchFile(item.path, item.content_type == "application/pdf") for item in stored]
+    shown = [(name or "file")[:120] for name in names]  # in the table only, never in a path
 
     try:
-        pages = classifier.classify(files)
+        pages, documents = sort_files(files, shown, classifier, slot_options(member, application))
     except (TooManyPages, ValueError) as exc:  # too many pages, a password-protected PDF
         raise UploadRejected(str(exc)) from exc
     except Exception as exc:
         raise BatchFailed(f"{type(exc).__name__}: {exc}") from exc
-
-    grouped = group_pages(pages, files)
-    options = slot_options(member, application)
-    documents = []
-    for document in grouped:
-        slot_id, reason = propose_slot(document, options)
-        documents.append(
-            {
-                "pages": [pages.index(page) for page in document.pages],
-                "doc_type": document.doc_type.value,
-                "tax_year": document.tax_year,
-                "readable": document.readable,
-                "looks_like": document.looks_like,
-                "proposed_slot_id": slot_id,
-                "reason": reason,
-            }
-        )
 
     batch.files = [
         {
             "stored_name": item.stored_name,
             "content_type": item.content_type,
             "size_bytes": item.size_bytes,
-            "name": (name or "file")[:120],  # shown in the table only, never used in a path
+            "name": name,
             "pages": sum(1 for page in pages if page.file_index == index),
         }
-        for index, (item, name) in enumerate(zip(stored, names, strict=True))
+        for index, (item, name) in enumerate(zip(stored, shown, strict=True))
     ]
     batch.pages = [page.model_dump(mode="json") for page in pages]
     batch.documents = documents
@@ -213,6 +335,7 @@ def create_batch(
             "files": len(stored),
             "pages": len(pages),
             "documents": len(documents),
+            "duplicates": sum(document["reason"] == "duplicate" for document in documents),
             "classifier": classifier.name,
         },
     )
@@ -222,7 +345,7 @@ def create_batch(
 
 def batch_view(batch: models.UploadBatch, application: models.Application) -> dict:
     """The proposal as the applicant's table shows it, sorted: by slot, then the NOAs with no
-    slot yet, then everything else; by tax year within each."""
+    slot yet, then everything else, then the duplicates; by tax year within each."""
     member = next(m for m in application.members if m.id == batch.member_id)
     options = slot_options(member, application)
     slot_order = {option.slot_id: n for n, option in enumerate(options)}
@@ -231,11 +354,12 @@ def batch_view(batch: models.UploadBatch, application: models.Application) -> di
     for index, document in enumerate(batch.documents):
         label, note = describe(document, options)
         slot_id = document["proposed_slot_id"]
-        group = (
-            slot_order[slot_id]
-            if slot_id is not None
-            else len(options) + (0 if document["doc_type"] in ("noa", "reassessment") else 1)
-        )
+        if slot_id is not None:
+            group = slot_order[slot_id]
+        elif document["reason"] == "duplicate":
+            group = len(options) + 2
+        else:
+            group = len(options) + (0 if document["doc_type"] in ("noa", "reassessment") else 1)
         rows.append(
             {
                 "index": index,

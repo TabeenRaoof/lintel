@@ -94,7 +94,7 @@ Then start the app:
 It asks for the API key, then a caseworker password you choose now. It's for this demo only: 10 characters or more, and not a password you use anywhere else. Open **http://localhost:8765** in Firefox on the Spark and sign in as `casey.ontario` with that password.
 
 Try the demo:
-- The batch: upload the 11 files in `~/lintel-s2/demo/photos/batch/` (10 photos and `G01-invoice.pdf`) as one adult's batch. The invoice should come back tagged "Not part of this application", set to "Don't use". gemma3:4b sorts the pages, so expect it to differ from `demo/photos/README.md`, which shows the rules and Gemma 4 12B on the Mac.
+- The batch: upload the 12 files in `~/lintel-s2/demo/photos/batch/` (11 photos and `G01-invoice.pdf`) as one adult's batch. The rules and gemma3:4b sort the pages together (decision 76). Expect P01 in Slot A, P02 in Slot B, P12 "wrong year", and these tagged and set to "Don't use": the T4, the letter and the GST/HST notice ("Not part of this application"), the invoice G01 (the same), and D01, a copy of P02's page 2 ("Duplicate"). gemma3:4b sorts the pages, so expect it to differ from `demo/photos/README.md`, which shows the rules and Gemma 4 12B on the Mac.
 - Single documents: the files in `~/lintel-s2/demo/pack/`, as `demo/pack/README.md` says.
 
 Note what works and what doesn't. `Ctrl+C` in the terminal stops the app. Anything the app shows here comes from the Spark's Tesseract (5.3.4, against 5.5.4 on the Mac), so it's a Spark result: write it down as one, apart from the Mac's numbers.

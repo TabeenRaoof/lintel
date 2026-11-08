@@ -302,3 +302,21 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - The kit zip has it for Nov 9; on the Spark, the batch is 11 files.
 - Still open: the fix for several documents in one slot (Slot B), which the same batch demo depends on. The badge on P02's page 3 comes from the same sorting errors (photo-reading fixes, later).
 
+## 2026-11-08: batch sorting fixed on photos; duplicates
+
+**Done** (decisions 76 and 77; numbers in results.md)
+- Why documents were sorted wrongly: on print batch 1, gemma3:4b called 17 of 20 later NOA pages "page 1", so grouping split every notice; it also took the letter and the GST/HST look-alike for NOAs and misread two years. The rules (OCR) were never wrong about "Page N", years or look-alike names, but missed many.
+- Fixed: the model reads "Page N" (36 of 36 right); a new `rules+vlm:<model>` page classifier merges both readers page by page; grouping joins the "More information" page and keeps numbered pages together despite a misread year; the document's year is decided by a vote. Batch 1: 16 of 16 documents sorted right with rules + gemma3:4b (from 3 with gemma3:4b alone). Development-set numbers: batch 2 is the honest test.
+- Duplicates: a file whose pages are exactly another file's pages is tagged "Duplicate", set to "Don't use", and not sent to the model. In the demo pack as D01 (P02's page 2 under a neutral name).
+- The photo demo pack's README now sorts through the app's own code and compares the rules, gemma3:4b, and both; the Spark's `run_app.sh` uses `rules+vlm:gemma3:4b`. Kit zip updated.
+- Checked in Chrome: all 8 documents of the 12-file batch sorted right.
+
+**Found, not fixed**
+- After confirming, the upload check (the rules) warns "Some pages seem to be missing" on P01 and P02, both whole: the photo-reading weakness of the single-document check (rules wrongly warn 7 of 11 NOAs on photos; decision 57). With gemma3:4b as the check it's no better on these two. Tabeen decides whether to fix it before Nov 12.
+
+**Next**
+- Tabeen: the core-logic walkthrough now includes `merge_page`, the grouping changes and `find_repeats`.
+- Freeze the code (record the commit) before batch 2 is scored.
+- Spark session 3 (Nov 9): unzip the kit over `~/lintel-s2`, rerun the batch (12 files) with the new sorter.
+- Still open: several documents sent to one slot (Slot B); less likely to show now that the notices stay whole.
+

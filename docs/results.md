@@ -271,6 +271,38 @@ After confirming, each document was checked as it was added:
 - **Follow-up, the `--parallel` value in Ollama's log:** not checked.
 - Q2 (files kept until Nov 12), Q3 (same account and models on Nov 12, projector), Q4 (how Spark use is judged), Q6 (other users during the slot), Q7 (qwen3:32b for up to 50 minutes): not recorded yet.
 
+## Batch sorting on photos: why documents were sorted wrongly, and the fix (Nov 8, decision 76)
+
+On the Spark (Nov 4) and the Mac (Nov 7), gemma3:4b sorted the photo batch badly: P02 split into one-page documents, the housing office's letter proposed for Slot B, P01's page 1 read as 2004. Every page of print batch 1 (16 documents, 36 photographed pages; the development set) was labelled by the rules, gemma3:4b and Gemma 4 12B, and compared with the generator's answers.
+
+What went wrong, page by page:
+
+| | Rules (OCR) | gemma3:4b |
+| --- | --- | --- |
+| Later NOA pages called "page 1" | 0 of 20 | **17 of 20**: grouping splits a notice at a second page 1, so the notices fell apart |
+| "Page N" read | 17 of 36, all right | not asked; once asked, **36 of 36 right** |
+| Tax year read (31 NOA pages print one) | 18, all right | 2 wrong (P01 page 1: 2004, probably the street number; P04 page 3: 2023) |
+| Look-alikes | T4 and GST/HST notice recognised by name; the letter "other" (now recognised as a letter) | the letter and the GST/HST notice called NOAs |
+| NOA pages missed | 13 of 33 (OCR on photos) | 3: P02's page 3 and both "More information" pages, called "another tax-agency document" |
+
+The two fail in different places: the rules are exact when OCR reads something and miss a lot; the model sees every page but guesses. The fix, in plain code:
+1. The model also answers `page_number`, and a page's role follows from it.
+2. A new page classifier, `rules+vlm:<model>`, runs both on every page and merges them (`pages.merge_page`): a document the rules recognised by name wins (a T4, a GST/HST notice, and now a letter: "Dear" with "Sincerely" or "Regards"); then NOA signs from either; then the model. The rules' "Page N" and year go before the model's.
+3. Grouping: the "More information" page joins when a model calls it another tax document (unless the rules recognised it), and page numbers that run on keep a notice together even when its years disagree.
+4. A document's year is the year on most of its pages, a year the rules read counting twice; a tie goes to the applicant ("We read different tax years on its pages").
+
+Documents sorted right (whole, and into the right slot or the right reason for none), the real code on all 16 documents in two batches:
+
+| Page labels | Before | After |
+| --- | --- | --- |
+| Rules | 6 of 16 | 6 of 16 |
+| gemma3:4b | 3 of 16 | 13 of 16 (P01: years differ; P15 and P16 taken for NOAs) |
+| **Rules + gemma3:4b** (the demo, `run_app.sh`) | — | **16 of 16** |
+| Gemma 4 12B | 11 of 16 | 15 of 16 (P13: year read as 2023) |
+| Rules + Gemma 4 12B | — | 15 of 16 (the same P13) |
+
+"Before" for the models comes from replaying their saved page answers through the old grouping. **These are development-set numbers:** the changes were made looking at these pages, so they flatter. Batch 2 is the honest test (decision 57): its photos are scored before anyone looks at them, with this code frozen first. Times aren't compared here: Ollama reuses recently seen pages, so back-to-back runs on the same photos get faster.
+
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 
 The base 12B weights went through each way a fine-tuned model could come back from the Spark, and were checked on the first 20 dev items against the official Ollama tag (details: [spark-plan.md](spark-plan.md), "Export test"; decision 65).

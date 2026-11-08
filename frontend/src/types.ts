@@ -89,7 +89,14 @@ export interface BatchPage {
   page_in_file: number
 }
 
-export type BatchReason = 'matches' | 'not_noa' | 'year_not_found' | 'wrong_year' | 'unreadable'
+export type BatchReason =
+  | 'matches'
+  | 'not_noa'
+  | 'duplicate' // the same pages as another file in the batch
+  | 'year_not_found'
+  | 'years_differ' // its pages show different tax years
+  | 'wrong_year'
+  | 'unreadable'
 
 export interface BatchDocument {
   index: number // sent back when confirming

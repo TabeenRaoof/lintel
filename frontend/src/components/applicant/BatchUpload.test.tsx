@@ -42,6 +42,14 @@ const PROPOSAL: BatchProposal = {
       proposed_slot_id: null,
       pages: [{ index: 0, file_name: 't4.pdf', page_in_file: 1 }],
     },
+    {
+      index: 1,
+      label: 'Notice of Assessment, tax year 2024',
+      note: 'The same pages as IMG_0003.HEIC, so it\'s set to "Don\'t use".',
+      reason: 'duplicate',
+      proposed_slot_id: null,
+      pages: [{ index: 5, file_name: 'IMG_0003 copy.HEIC', page_in_file: 1 }],
+    },
   ],
 }
 
@@ -74,8 +82,11 @@ describe('BatchUpload', () => {
     expect(rows.map((row) => row.querySelector('.batch-label')?.textContent)).toEqual([
       'Notice of Assessment, tax year 2024',
       'T4 slip',
+      'Notice of Assessment, tax year 2024',
     ])
-    expect((screen.getByLabelText('Use Notice of Assessment, tax year 2024 for') as HTMLSelectElement).value).toBe('11')
+    const [noa, copy] = screen.getAllByLabelText('Use Notice of Assessment, tax year 2024 for') as HTMLSelectElement[]
+    expect(noa.value).toBe('11')
+    expect(copy.value).toBe('')
     expect((screen.getByLabelText('Use T4 slip for') as HTMLSelectElement).value).toBe('')
     expect(screen.getByAltText('IMG_0003.HEIC, page 1').getAttribute('src')).toBe(
       '/api/apply/tok/batch/7/pages/3/thumbnail',
@@ -83,7 +94,7 @@ describe('BatchUpload', () => {
     expect(screen.getByText(/If it is a Notice of Assessment, choose its slot/)).toBeTruthy()
   })
 
-  it('flags a document that fits nothing in the application, and says what happens to it', async () => {
+  it('flags a document that fits nothing in the application, and a duplicate, and says what happens to them', async () => {
     upload.mockResolvedValue(PROPOSAL)
     const { user } = setup()
 
@@ -93,11 +104,15 @@ describe('BatchUpload', () => {
     const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1)
     expect(within(rows[0]).queryByText('Not part of this application')).toBeNull()
     expect(within(rows[1]).getByText('Not part of this application')).toBeTruthy()
+    expect(within(rows[2]).getByText('Duplicate')).toBeTruthy()
+    expect(within(rows[2]).getByText(/The same pages as IMG_0003.HEIC/)).toBeTruthy()
     const deleted = /Anything set to "Don't use" is deleted when you finish/
     expect(screen.getByText(deleted)).toBeTruthy()
 
     // Once every document goes somewhere, nothing is deleted, so the line goes.
     await user.selectOptions(screen.getByLabelText('Use T4 slip for'), '12')
+    const [, copy] = screen.getAllByLabelText('Use Notice of Assessment, tax year 2024 for')
+    await user.selectOptions(copy, '11')
     expect(screen.queryByText(deleted)).toBeNull()
   })
 
@@ -110,12 +125,14 @@ describe('BatchUpload', () => {
 
     await user.upload(screen.getByLabelText('Choose all your files'), photo('IMG_0003.HEIC'))
     await user.click(screen.getByRole('button', { name: 'Sort 1 file' }))
-    await user.selectOptions(await screen.findByLabelText('Use Notice of Assessment, tax year 2024 for'), '12')
+    const [noa] = await screen.findAllByLabelText('Use Notice of Assessment, tax year 2024 for')
+    await user.selectOptions(noa, '12')
     await user.click(screen.getByRole('button', { name: 'Add 1 document' }))
 
     expect(confirm).toHaveBeenCalledWith('tok', 7, [
       { document: 2, slot_id: 12 },
       { document: 0, slot_id: null },
+      { document: 1, slot_id: null },
     ])
     expect(await screen.findByText('Wrong tax year.')).toBeTruthy()
     expect(onConfirmed).toHaveBeenCalledOnce()

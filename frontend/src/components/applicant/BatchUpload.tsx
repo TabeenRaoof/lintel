@@ -1,13 +1,19 @@
 import { useId, useState, type ChangeEvent } from 'react'
 import { ApiError, batchThumbnailUrl, confirmBatch, uploadBatch } from '../../api'
 import { applicantYearsText, plural } from '../../format'
-import type { BatchProposal, BatchResult, BatchSlot } from '../../types'
+import type { BatchProposal, BatchReason, BatchResult, BatchSlot } from '../../types'
 import { Alert } from '../Alert'
 import { Spinner } from '../Spinner'
 import { ACCEPT, TYPES_TEXT, addFiles, sizeText } from './fileRules'
 
 const MAX_FILES = 20 // the backend's max_files_per_batch
 const DONT_USE = ''
+
+// Rows flagged in the table, left out ("Don't use") unless the applicant chooses a slot.
+const FLAGS: Partial<Record<BatchReason, string>> = {
+  not_noa: 'Not part of this application', // chosen by mistake: an invoice, an ID...
+  duplicate: 'Duplicate', // the same pages as another file in the batch
+}
 
 function slotText(slot: BatchSlot): string {
   return `Slot ${slot.slot}: tax year ${applicantYearsText(slot.years)}`
@@ -220,10 +226,9 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
                       </td>
                       <td>
                         <p className="batch-label">{doc.label}</p>
-                        {doc.reason === 'not_noa' && (
-                          // Something chosen by mistake (an invoice, an ID): flagged, left out by default.
+                        {FLAGS[doc.reason] && (
                           <p className="batch-flag">
-                            <span className="badge badge-warning">Not part of this application</span>
+                            <span className="badge badge-warning">{FLAGS[doc.reason]}</span>
                           </p>
                         )}
                         {doc.note && <p className="hint">{doc.note}</p>}

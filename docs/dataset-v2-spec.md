@@ -20,6 +20,7 @@ One example is **one page image** with its labels. Every page belongs to one **s
 | `doc_type` | `noa`, `reassessment`, `other_cra`, `housing_letter`, `pay_stub`, `other` | Six classes for Nov 12; `id_status` only if the MIDV-2020 license is confirmed (decision 60) |
 | `doc_kind` | e.g. `t4`, `t1`, `ccb`, `gst_credit`, `gst_noa_trap`, `blank`, `invoice`, `letter`, `photo` | Finer kind, for reporting errors by kind; not a training target |
 | `page_role` | `first_page`, `other_page`, `not_noa` | `first_page` = NOA or reassessment page 1 (title and "We assessed your…" sentence) |
+| `page_number` | number or `null` | The N printed in "Page N" on this page, else `null`. Added Nov 8 (decision 76): gemma3:4b got `page_role` wrong on most later pages but read this right on every page; the app takes the role from it. The generator knows it (`page`), so it stays a generator label |
 | `shows_line_23600` | `true` / `false` | The page shows line 23600 (net income). Kept separate from `page_role`: see question 1 |
 | `tax_year` | year or `null` | The tax year **as printed on this page** ("Tax year" box), else `null`. See question 2 |
 | `readable` | `true` / `false` | `false` only for deliberately degraded images |
@@ -28,7 +29,7 @@ One example is **one page image** with its labels. Every page belongs to one **s
 What the model is trained to answer, as compact JSON, the same shape the app already reads:
 
 ```json
-{"doc_type": "noa", "page_role": "other_page", "shows_line_23600": true, "tax_year": 2025, "readable": true}
+{"doc_type": "noa", "page_role": "other_page", "page_number": 2, "shows_line_23600": true, "tax_year": 2025, "readable": true}
 ```
 
 In the current generator, pages 1–3 of an NOA show the "Tax year" box, so they get the year. The "more information" pages have no box and no year, so they get `null` (an NOA page with no visible year).

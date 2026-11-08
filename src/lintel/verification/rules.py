@@ -332,6 +332,16 @@ def guess_looks_like(pages: list[PageText]) -> str | None:
     return None
 
 
+def reads_as_a_letter(pages: list[PageText]) -> bool:
+    """
+    A salutation and a sign-off: a letter. A housing office's letter asking for the NOA names it
+    and the tax years, which a model took for an NOA on a photo (P15, Nov 8); a notice has
+    neither. Used by the batch's page labels only, not by the single-document check.
+    """
+    all_text = " " + normalize(" ".join(page.text for page in pages)) + " "
+    return " dear " in all_text and (" sincerely" in all_text or " regards" in all_text)
+
+
 # ---------------------------------------------------------------------------
 # The whole document
 # ---------------------------------------------------------------------------

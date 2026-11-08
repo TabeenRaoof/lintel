@@ -23,6 +23,9 @@ G01 is the one file that isn't a photo: an invoice from an invented company, mad
 generator (SPECIMEN-stamped) and saved as a PDF. It is the document chosen by mistake, to show
 that the batch flags what fits nothing in the application and leaves it out (Tabeen, Nov 7). On
 stage it stands in for something like a driver's licence, which the generator never makes.
+
+D01 is P02's page 2 photo again under another name, the same photo chosen twice: the batch flags
+it as a duplicate and leaves it out (decision 77). Its name puts it first in a file picker.
 """
 
 import argparse
@@ -34,7 +37,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from lintel.app.batch import SlotOption, propose_slot
+from lintel.app.batch import SlotOption, sort_files
 from lintel.app.config import Settings
 from lintel.app.services import application_date_now
 from lintel.app.storage import detect_type, without_metadata
@@ -51,15 +54,17 @@ from lintel.generator.negatives import build_invoice
 from lintel.generator.stamp import save_pdf
 from lintel.verification.contract import NOA_CLASSES, DocumentClass, applicant_issues
 from lintel.verification.decide import verify_document
-from lintel.verification.grouping import group_pages
 from lintel.verification.pages import BatchFile, make_page_classifier
 from lintel.verification.year_rule import required_slots
 
 # The live batch: two NOAs that fill both slots, plus the wrong documents people upload
 # (last year's notice, a T4, the housing office's own letter, the GST/HST look-alike) and a
-# document that has nothing to do with the application (G01, chosen by mistake).
-DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16", "G01"]
+# document that has nothing to do with the application (G01, chosen by mistake) and the same
+# photo chosen twice (D01).
+DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16", "G01", "D01"]
 MISTAKE_ID = "G01"
+DUPLICATE_ID = "D01"
+DUPLICATE_OF = ("P02", 2)  # the document and page D01 repeats
 
 FILE_STEMS = {
     "noa": "noa-{year}",
@@ -73,7 +78,9 @@ FILE_STEMS = {
 NO_SLOT = {
     "unreadable": "couldn't read",
     "not_noa": "not needed",
+    "duplicate": "duplicate",
     "year_not_found": "year not found",
+    "years_differ": "years differ",
     "wrong_year": "wrong year",
 }
 
@@ -84,6 +91,7 @@ class PhotoDocument:
     what: str  # "2024 NOA, 2 pages"
     item: ManifestItem  # the true answer
     files: list[Path]  # the cleaned copies in all/, in page order
+    repeats: str | None = None  # D01: the document whose page it repeats
 
 
 def load_documents(print_dir: Path, out_dir: Path) -> list[PhotoDocument]:
@@ -121,6 +129,21 @@ def mistaken_document(out_dir: Path, accepted_years: list[int]) -> PhotoDocument
     return PhotoDocument(MISTAKE_ID, "Invoice, chosen by mistake (generated PDF)", item, [target])
 
 
+def duplicate_document(
+    documents: list[PhotoDocument], out_dir: Path, of: tuple[str, int]
+) -> PhotoDocument | None:
+    """D01: a page's photo again, byte for byte, under a name that says nothing. None if the
+    print pack doesn't have that page."""
+    doc_id, page = of
+    source = next((d for d in documents if d.id == doc_id and len(d.files) >= page), None)
+    if source is None:
+        return None
+    target = out_dir / "all" / f"{DUPLICATE_ID}-photo.jpg"
+    target.write_bytes(source.files[page - 1].read_bytes())
+    what = f"{doc_id}'s page {page} again, chosen twice"
+    return PhotoDocument(DUPLICATE_ID, what, source.item, [target], repeats=doc_id)
+
+
 def slot_options(application_date: date) -> list[SlotOption]:
     """The demo application's slots, with made-up ids (1, 2) for propose_slot()."""
     return [
@@ -135,6 +158,8 @@ def slot_options(application_date: date) -> list[SlotOption]:
 
 def expected_slot(document: PhotoDocument, options: list[SlotOption]) -> str:
     """Where the batch should put it: the slot for its year, else why not."""
+    if document.repeats:
+        return NO_SLOT["duplicate"]
     item = document.item
     if item.true_class in NOA_CLASSES:
         for option in options:
@@ -151,24 +176,24 @@ def expected_slot(document: PhotoDocument, options: list[SlotOption]) -> str:
 
 def sort_batch(classifier, documents: list[PhotoDocument], options) -> tuple[dict[str, str], float]:
     """
-    Sort the batch as the app would (label every page, group in plain code, propose a slot) and
-    say, for each true document, what happened to it: its slot or why not, whether its pages
-    stayed together, and ✓ or ✗.
+    Sort the batch exactly as the app does (batch.sort_files: duplicates set aside, every page
+    labelled, grouped in plain code, a slot proposed), with the files in the order a file picker
+    lists them (by name), and say, for each true document, what happened to it: its slot or why
+    not, whether its pages stayed together, and ✓ or ✗.
     """
-    files, owner = [], []
-    for document in documents:
-        files += [BatchFile(path, is_pdf=path.suffix == ".pdf") for path in document.files]
-        owner += [document.id] * len(document.files)
+    chosen = sorted((path, document.id) for document in documents for path in document.files)
+    files = [BatchFile(path, is_pdf=path.suffix == ".pdf") for path, _ in chosen]
+    owner = [doc_id for _, doc_id in chosen]
     letters = {option.slot_id: option.slot for option in options}
 
     start = time.perf_counter()
-    pages = classifier.classify(files)
+    pages, rows = sort_files(files, [path.name for path, _ in chosen], classifier, options)
     seconds = time.perf_counter() - start
     parts = []  # (true documents in this group, what the batch proposed)
-    for grouped in group_pages(pages, files):
-        slot_id, reason = propose_slot(grouped, options)
-        outcome = letters[slot_id] if slot_id is not None else NO_SLOT[reason]
-        parts.append(([owner[page.file_index] for page in grouped.pages], outcome))
+    for row in rows:
+        slot_id = row["proposed_slot_id"]
+        outcome = letters[slot_id] if slot_id is not None else NO_SLOT[row["reason"]]
+        parts.append(([owner[pages[index].file_index] for index in row["pages"]], outcome))
 
     cells = {}
     for document in documents:
@@ -224,15 +249,19 @@ def build(
     application_date: date,
     batch_ids: list[str],
     model: str | None,
+    duplicate_of: tuple[str, int] = DUPLICATE_OF,
 ) -> list[str]:
     """Write the pack and its README; returns the README lines."""
     options = slot_options(application_date)
     documents = load_documents(print_dir, out_dir)
     documents.append(mistaken_document(out_dir, options[0].years))
+    if duplicate := duplicate_document(documents, out_dir, duplicate_of):
+        documents.append(duplicate)
     known = {document.id for document in documents}
     if unknown := sorted(set(batch_ids) - known):
         raise ValueError(f"Not in the print pack: {', '.join(unknown)}")
     batch = [document for document in documents if document.id in batch_ids]
+    singles = [document for document in documents if not document.repeats]  # section 2
     max_files = Settings().max_files_per_batch
     if sum(len(document.files) for document in batch) > max_files:
         raise ValueError(f"A batch can hold at most {max_files} files.")
@@ -244,20 +273,23 @@ def build(
         for path in document.files:
             (out_dir / "batch" / path.name).write_bytes(path.read_bytes())
 
-    checkers = {"Rules": ("rules", "rules")}
+    # Sorting: the rules, the model alone, and both merged (what the app uses, decision 76).
+    sorters = {"Rules": "rules"}
+    checkers = {"Rules": "rules"}
     if model:
-        checkers[f"Model ({model})"] = (f"vlm:{model}", f"vlm:{model}")
+        sorters[f"Model ({model})"] = f"vlm:{model}"
+        sorters[f"Rules + model ({model})"] = f"rules+vlm:{model}"
+        checkers[f"Model ({model})"] = f"vlm:{model}"
 
     sorted_by, sort_seconds, checked_by, check_seconds = {}, {}, {}, {}
-    for label, (classifier_name, verifier_name) in checkers.items():
+    for label, name in sorters.items():
         sorted_by[label], sort_seconds[label] = sort_batch(
-            make_page_classifier(classifier_name), batch, options
+            make_page_classifier(name), batch, options
         )
-        checked_by[label], check_seconds[label] = check_documents(
-            make_verifier(verifier_name), documents
-        )
+    for label, name in checkers.items():
+        checked_by[label], check_seconds[label] = check_documents(make_verifier(name), singles)
 
-    labels = list(checkers)
+    labels, check_labels = list(sorters), list(checkers)
     slot_text = ", ".join(f"{o.slot} ({o.years[0]})" for o in options)
     lines = [
         "# Photo demo pack (synthetic, SPECIMEN-stamped, photographed)",
@@ -266,12 +298,13 @@ def build(
         f"slots ask for {slot_text}. The photos are Tabeen's iPhone photos of the printed print "
         "pack (data/print), copied as an upload stores them (no metadata). G01 is a generated "
         "invoice (PDF), the document chosen by mistake: the batch should flag it and leave it "
-        "out. True answers come from the generator.",
+        f"out. {DUPLICATE_ID} is a photo chosen twice: it should be flagged as a duplicate and "
+        "left out. True answers come from the generator.",
         "",
         "## 1. Upload everything at once (the live demo)",
         "",
         "Choose every file in `batch/` together. Where each document should go, and where each "
-        "page classifier put it:",
+        "page classifier put it (the files in name order, as a file picker lists them):",
         "",
         "| Document | What it is | Photos | Should go to | " + " | ".join(labels) + " |",
         "| --- | --- | --- | --- | " + " | ".join("---" for _ in labels) + " |",
@@ -290,6 +323,15 @@ def build(
             f"{sort_seconds[label]:.1f} s."
             for label in labels
         ),
+        *(
+            [
+                "",
+                "Times: Ollama keeps the pages it has just seen, so the second run with the model "
+                "(Rules + model) reuses the first's work and looks faster than it is on its own.",
+            ]
+            if model
+            else []
+        ),
         "",
         "## 2. Every document, uploaded on its own",
         "",
@@ -297,25 +339,25 @@ def build(
         "✓ means the applicant would see the right thing: no warning for a good NOA, a warning "
         "for anything else.",
         "",
-        "| Document | What it is | Should get | " + " | ".join(labels) + " |",
-        "| --- | --- | --- | " + " | ".join("---" for _ in labels) + " |",
+        "| Document | What it is | Should get | " + " | ".join(check_labels) + " |",
+        "| --- | --- | --- | " + " | ".join("---" for _ in check_labels) + " |",
     ]
-    for document in documents:
+    for document in singles:
         should = "no warning" if should_pass(document.item) else "a warning"
         lines.append(
             f"| {document.id} | {document.what} | {should} | "
-            + " | ".join(checked_by[label][document.id] for label in labels)
+            + " | ".join(checked_by[label][document.id] for label in check_labels)
             + " |"
         )
     lines += [
         "",
         *(
-            f"- {label}: {summary(checked_by[label], documents)}; median "
+            f"- {label}: {summary(checked_by[label], singles)}; median "
             f"{statistics.median(check_seconds[label]):.1f} s per document."
-            for label in labels
+            for label in check_labels
         ),
         "",
-        f"{len(documents)} documents are far too few for a rate: they show a direction. The "
+        f"{len(singles)} documents are far too few for a rate: they show a direction. The "
         "print pack's first batch is in the training split (dataset v2 spec), so a fine-tuned "
         "model shown on it is being shown pages it learned from.",
         "",

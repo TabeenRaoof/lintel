@@ -21,8 +21,11 @@ from lintel.app.batch import (
     SlotOption,
     batch_folder,
     describe,
+    find_repeats,
+    page_fingerprints,
     propose_slot,
     purge_expired_batches,
+    sort_files,
 )
 from lintel.app.config import Settings
 from lintel.app.db import Base, make_engine, make_session_factory
@@ -35,6 +38,8 @@ from lintel.generator.noa import NoaSpec, build_noa
 from lintel.verification.contract import CheckResult, DocumentClass, Source
 from lintel.verification.grouping import group_pages
 from lintel.verification.pages import (
+    BLANK_PAGE,
+    MODEL_NOT_NOA,
     PAGE_SCHEMA,
     BatchFile,
     PageReading,
@@ -42,6 +47,8 @@ from lintel.verification.pages import (
     PageType,
     RulesPageClassifier,
     VisionPageClassifier,
+    make_page_classifier,
+    merge_page,
 )
 from lintel.verification.pipeline import RulesVerifier
 
@@ -175,6 +182,43 @@ def test_a_reassessment_page_makes_the_document_a_reassessment():
     assert document.doc_type == PageType.REASSESSMENT
 
 
+def test_page_numbers_that_run_on_keep_a_notice_together_despite_a_misread_year():
+    # Batch 1, P01 (Nov 8): the model read 2004 on page 1, probably the street number; the
+    # rules read 2024 on page 2. "Page 1", "Page 2" keep it one notice; the rules' year wins.
+    pages = [
+        page(0, role="first_page", year=2004, marker=1),
+        page(1, year=2024, marker=2, rules_year=2024),
+    ]
+    [document] = group_pages(pages, [PHOTO] * 2)
+    assert document.tax_year == 2024 and document.years == {2004, 2024}
+
+
+def test_two_years_with_equal_weight_leave_the_year_to_the_applicant():
+    pages = [page(0, role="first_page", year=2004, marker=1), page(1, year=2024, marker=2)]
+    [document] = group_pages(pages, [PHOTO] * 2)
+    assert document.tax_year is None
+    assert propose_slot(document, OPTIONS) == (None, "years_differ")
+
+
+def test_without_page_numbers_a_different_year_still_starts_a_new_notice():
+    pages = [page(0, role="first_page", year=2024), page(1, year=2025)]
+    assert sizes(group_pages(pages, [PHOTO] * 2)) == [1, 1]
+
+
+def test_the_more_information_page_joins_when_a_model_calls_it_a_tax_document():
+    # gemma3:4b called the last page of P04 and P09 "another tax-agency document" (Nov 8).
+    pages = [
+        page(0, role="first_page", year=2024, marker=1),
+        page(1, year=2024, marker=2),
+        page(2, year=2024, marker=3),
+        page(3, "other_cra", "not_noa", marker=4, looks_like=MODEL_NOT_NOA),
+    ]
+    assert sizes(group_pages(pages, [PHOTO] * 4)) == [4]
+    # A page the rules recognised as a document of its own never joins, numbered or not.
+    pages[3] = page(3, "other_cra", "not_noa", marker=4, looks_like="T4 slip")
+    assert sizes(group_pages(pages, [PHOTO] * 4)) == [3, 1]
+
+
 # ---------------------------------------------------------------------------
 # Slot proposals (plain code)
 # ---------------------------------------------------------------------------
@@ -255,6 +299,9 @@ def test_rules_never_call_a_lookalike_page_an_noa(tmp_path):
         for reading in RulesPageClassifier().classify([file]):
             assert reading.doc_type not in (PageType.NOA, PageType.REASSESSMENT), name
             assert reading.page_role == PageRole.NOT_NOA, name
+    # "Dear ..." and "Sincerely": recognised as a letter, which the combined labels trust.
+    [letter] = RulesPageClassifier().classify([BatchFile(tmp_path / "housing-letter.pdf", True)])
+    assert letter.looks_like == "letter"
 
 
 def test_rules_split_a_pdf_holding_two_notices(tmp_path):
@@ -299,9 +346,116 @@ def test_vision_classifier_asks_once_per_page_with_the_v2_schema(tmp_path):
     assert pages[0].looks_like == "not a Notice of Assessment"
 
 
+def fake_model(answers):
+    """A page classifier whose fake Ollama server gives these answers, one per page, in order."""
+    replies = iter(answers)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        labels = {"shows_line_23600": False, "readable": True, **next(replies)}
+        return httpx.Response(200, json={"message": {"content": json.dumps(labels)}})
+
+    return VisionPageClassifier(
+        "some-model", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+
+def test_the_model_reads_the_page_number_and_the_page_role_follows_it(tmp_path):
+    # gemma3:4b called 17 of 20 later NOA pages "first_page" on batch 1 (Nov 8), so grouping
+    # split the notices; the "Page N" it read was right on every page.
+    model = fake_model(
+        [
+            {"doc_type": "noa", "page_role": "first_page", "page_number": 1, "tax_year": 2024},
+            {"doc_type": "noa", "page_role": "first_page", "page_number": 2, "tax_year": 2024},
+            {"doc_type": "noa", "page_role": "first_page", "page_number": None, "tax_year": 2024},
+            {
+                "doc_type": "other_cra",
+                "page_role": "other_page",
+                "page_number": 99,
+                "tax_year": None,
+            },
+        ]
+    )
+    file = write(tmp_path, "noa.pdf", pdf_bytes(noa_document(2024, pages=4)))
+    pages = model.classify([file])
+    assert [(p.page_role, p.marker) for p in pages] == [
+        (PageRole.FIRST_PAGE, 1),
+        (PageRole.OTHER_PAGE, 2),
+        (PageRole.FIRST_PAGE, None),  # no number: the model's own answer
+        (PageRole.NOT_NOA, None),  # "Page 99" isn't a page number we believe
+    ]
+    assert "page_number" in PAGE_SCHEMA["required"]
+
+
+def test_merging_the_rules_and_the_model_page_by_page():
+    # P15: the model called the housing office's letter a 2025 NOA; the rules recognised a letter.
+    letter = merge_page(
+        page(0, "other", "not_noa", looks_like="letter"),
+        page(0, role="first_page", year=2025, marker=1),
+    )
+    assert (letter.doc_type, letter.page_role, letter.looks_like) == (
+        PageType.OTHER,
+        PageRole.NOT_NOA,
+        "letter",
+    )
+    # P02's page 3: the rules saw NOA signs and "Page 3"; the model, another tax document.
+    third = merge_page(
+        page(0, "noa", "other_page", 2025, marker=3, rules_year=2025),
+        page(0, "other_cra", "not_noa", 2025, marker=3, looks_like=MODEL_NOT_NOA),
+    )
+    assert (third.doc_type, third.page_role, third.looks_like) == (
+        PageType.NOA,
+        PageRole.OTHER_PAGE,
+        None,
+    )
+    # OCR read nothing: the model's answer, its page number deciding the role.
+    unread = merge_page(
+        page(0, "other", "not_noa", looks_like=BLANK_PAGE),
+        page(0, "reassessment", "first_page", 2004, marker=2),
+    )
+    assert (unread.doc_type, unread.page_role, unread.tax_year, unread.rules_year) == (
+        PageType.REASSESSMENT,
+        PageRole.OTHER_PAGE,
+        2004,
+        None,
+    )
+    # Both read a year and a number: the rules' reading wins.
+    both = merge_page(
+        page(0, "noa", "other_page", 2024, marker=2, rules_year=2024),
+        page(0, role="first_page", year=2004, marker=1),
+    )
+    assert (both.tax_year, both.marker, both.page_role, both.rules_year) == (
+        2024,
+        2,
+        PageRole.OTHER_PAGE,
+        2024,
+    )
+    # Readable if either could read it.
+    blurry_to_ocr = page(0, "other", "not_noa", readable=False)
+    assert merge_page(blurry_to_ocr, page(0, role="first_page", year=2024)).readable
+
+
+def test_the_combined_classifier_runs_both_and_merges(tmp_path):
+    rng, fake = random.Random(3), make_faker(3)
+    letter = negatives.build_agency_letter(rng, make_person(fake, rng), 2026, fake)
+    files = [
+        write(tmp_path, "letter.pdf", pdf_bytes(letter)),
+        write(tmp_path, "noa.pdf", pdf_bytes(noa_document(2024, pages=3))),
+    ]
+    # A model that calls every page page 1 of a 2025 NOA, like gemma3:4b on the letter.
+    wrong = {"doc_type": "noa", "page_role": "first_page", "page_number": 1, "tax_year": 2025}
+    classifier = make_page_classifier("rules+vlm:some-model")
+    assert classifier.name == "rules+vlm:some-model"
+    classifier.model = fake_model([wrong] * 4)
+    documents = group_pages(classifier.classify(files), files)
+    assert [(d.doc_type, len(d.pages), d.tax_year) for d in documents] == [
+        (PageType.OTHER, 1, None),  # the letter, recognised by the rules
+        (PageType.NOA, 3, 2024),  # the rules' "Page N" and years
+    ]
+
+
 def test_the_table_says_what_the_model_saw_only_as_far_as_it_matters():
-    """An invoice the model called "another tax-agency document" is shown as not an NOA, with
-    no year after it; the rules' own labels name the document."""
+    """An invoice the model called "another tax-agency document" is shown as not an NOA; the
+    rules' own labels name the document. No tax year after anything but an NOA."""
     options = [SlotOption(1, "A", [2024])]
     model_row = {
         "doc_type": "other_cra",
@@ -313,7 +467,56 @@ def test_the_table_says_what_the_model_saw_only_as_far_as_it_matters():
     assert label == "Not a Notice of Assessment"
     assert note == 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.'
     rules_row = {**model_row, "looks_like": "T4 slip"}
-    assert describe(rules_row, options)[0] == "T4 slip, tax year 2024"
+    assert describe(rules_row, options)[0] == "T4 slip"
+
+
+# ---------------------------------------------------------------------------
+# Duplicates: the same pages chosen twice
+# ---------------------------------------------------------------------------
+
+
+def test_a_file_repeats_another_when_all_its_pages_are_in_it():
+    whole, t4, page_one = ["p1", "p2", "p3"], ["t4"], ["p1"]
+    # Of two copies the first stays; page 1 alone repeats the whole notice.
+    assert find_repeats([whole, t4, list(whole), page_one, list(t4)]) == {2: 0, 3: 0, 4: 1}
+    assert find_repeats([page_one, whole]) == {0: 1}  # even when chosen first
+    assert find_repeats([["p1"], ["p2"], ["p1", "p4"]]) == {0: 2}
+
+
+def test_the_same_page_in_two_pdfs_matches_but_a_new_photo_of_it_does_not(tmp_path):
+    whole = write(tmp_path, "noa.pdf", pdf_bytes(noa_document(2024, pages=3)))
+    first = pymupdf.open()
+    first.insert_pdf(noa_document(2024, pages=3), to_page=0)
+    page_one = write(tmp_path, "page1.pdf", first.tobytes())
+    assert find_repeats([page_fingerprints(page_one), page_fingerprints(whole)]) == {0: 1}
+
+    pixmap = noa_document(2024)[0].get_pixmap(dpi=60)
+    image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+    photos = []
+    for quality in (80, 81):  # the same page, photographed (encoded) twice
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=quality)
+        photos.append(write(tmp_path, f"photo{quality}.jpg", buffer.getvalue()))
+    assert find_repeats([page_fingerprints(photo) for photo in photos]) == {}
+
+
+def test_of_two_identical_photos_the_one_that_fits_its_notice_stays(tmp_path):
+    # The copy has a name a file picker puts first ("IMG_4521.jpg"), away from its notice.
+    files = [
+        write(tmp_path, "IMG_4521.jpg", b"noa page-2 2024"),
+        write(tmp_path, "t4.jpg", b"t4"),
+        write(tmp_path, "p1.jpg", b"noa first 2024"),
+        write(tmp_path, "p2.jpg", b"noa page-2 2024"),
+        write(tmp_path, "p3.jpg", b"noa page-3 2024"),
+    ]
+    names = [file.path.name for file in files]
+    _, rows = sort_files(files, names, FakePageClassifier(), OPTIONS)
+    assert [(row["pages"], row["reason"]) for row in rows] == [
+        ([1], "not_noa"),
+        ([2, 3, 4], "matches"),  # p1, p2, p3: one notice
+        ([0], "duplicate"),  # the copy, though chosen first
+    ]
+    assert rows[2]["duplicate_of"] == "p2.jpg"
 
 
 # ---------------------------------------------------------------------------
@@ -495,6 +698,36 @@ def test_batch_proposes_slots_in_a_sorted_table_and_confirming_fills_them(tmp_pa
         actions = [a.action for a in db.scalars(select(models.AuditLog))]
     assert "batch_uploaded" in actions and "batch_confirmed" in actions
     assert actions.count("document_uploaded") == 2
+
+
+def test_a_file_chosen_twice_is_flagged_as_a_duplicate_and_left_out(tmp_path):
+    client, factory, agency_id, _ = make_env(tmp_path)
+    token = new_application(client, agency_id)
+    a_id, a_year = slot_years(client, token)["A"]
+    noa = f"%PDF- first noa {a_year}".encode()
+    names = ["noa.pdf", "t4.pdf", "a copy.pdf"]
+    response = send_batch(client, token, noa, b"%PDF- t4", noa, names=names)
+    assert response.status_code == 200, response.text
+    proposal = response.json()
+    rows = proposal["documents"]
+
+    # Last in the table, with no slot proposed, labelled as what it is, and named.
+    assert [row["reason"] for row in rows] == ["matches", "not_noa", "duplicate"]
+    duplicate = rows[2]
+    assert duplicate["proposed_slot_id"] is None
+    assert duplicate["label"] == f"Notice of Assessment, tax year {a_year}"
+    assert duplicate["note"] == "The same pages as noa.pdf, so it's set to \"Don't use\"."
+    assert duplicate["pages"] == [{"index": 2, "file_name": "a copy.pdf", "page_in_file": 1}]
+
+    # Left out, it isn't added: slot A gets one document.
+    answers = {row["index"]: row["proposed_slot_id"] for row in rows}
+    result = confirm(client, token, proposal["batch_id"], answers)
+    assert [r["slot"] for r in result.json()["results"]] == ["A"]
+    with factory() as db:
+        uploaded = db.scalars(
+            select(models.AuditLog).where(models.AuditLog.action == "batch_uploaded")
+        ).one()
+    assert uploaded.after["duplicates"] == 1
 
 
 def test_applicant_corrections_go_through_the_usual_check_and_are_logged(tmp_path):
