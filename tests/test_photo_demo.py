@@ -69,7 +69,7 @@ def test_the_photo_demo_pack_is_cleaned_and_its_readme_compares_the_checkers(tmp
         print_dir,
         out,
         date(2026, 11, 12),
-        ["P01", "P14", "G01", "D01"],
+        ["P01", "P14", "G01", "D01", "G02"],
         model=None,
         duplicate_of=("P01", 2),
     )
@@ -78,6 +78,7 @@ def test_the_photo_demo_pack_is_cleaned_and_its_readme_compares_the_checkers(tmp
     assert batch == [
         "D01-photo.jpg",
         "G01-invoice.pdf",
+        "G02-proof-of-income-2025.pdf",
         "P01-noa-2024-p1.jpg",
         "P01-noa-2024-p2.jpg",
         "P14-t4-slip-p1.jpg",
@@ -98,11 +99,15 @@ def test_the_photo_demo_pack_is_cleaned_and_its_readme_compares_the_checkers(tmp
     # The photo chosen twice, first in the file picker: flagged, and P01 stays whole.
     again = "P01's page 2 again, chosen twice"
     assert f"| D01 | {again} | D01-photo.jpg | duplicate | duplicate ✓ |" in lines
+    # The Proof of Income Statement goes to the optional slot P (decision 78).
+    statement = "Proof of Income Statement for 2025 (generated PDF)"
+    assert f"| G02 | {statement} | G02-proof-of-income-2025.pdf | P | P ✓ |" in lines
     # And check each one right on its own.
     assert "| P01 | 2024 NOA, 2 pages | no warning | no warning ✓ |" in lines
     assert "| P14 | T4 slip for 2024 | a warning | not_noa ✓ |" in lines
     assert f"| G01 | {invoice} | a warning | not_noa ✓ |" in lines
     assert not any(line.startswith("| D01 | ") and "warning" in line for line in lines)
+    assert not any(line.startswith("| G02 | ") and "warning" in line for line in lines)
     assert "- Rules: wrongly warned 0 of 1 NOAs; let 0 of 2 wrong documents through" in readme
 
 

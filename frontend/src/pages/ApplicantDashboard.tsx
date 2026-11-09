@@ -62,8 +62,8 @@ export function ApplicantDashboard() {
     return <Spinner label="Loading your application…" />
   }
 
-  // Progress across every slot in the household.
-  const slots = view.members.flatMap((member) => member.slots)
+  // Progress across the household's required slots (the NOAs); the optional ones don't count.
+  const slots = view.members.flatMap((member) => member.slots).filter((slot) => slot.required)
   const uploaded = slots.filter((slot) => slot.document !== null).length
 
   return (
@@ -109,7 +109,7 @@ export function ApplicantDashboard() {
           </div>
           {slots.length > 0 && (
             <div>
-              <dt>Documents</dt>
+              <dt>Required documents</dt>
               <dd>
                 {uploaded} of {slots.length} uploaded
               </dd>
@@ -130,7 +130,8 @@ export function ApplicantDashboard() {
       {slots.length > 0 && (
         <p>
           Each adult below needs a Notice of Assessment (or Notice of Reassessment) for each tax year
-          shown. Upload every page.
+          shown. Upload every page. A Proof of Income Statement and an ID or status document are
+          optional: add them if you have them.
         </p>
       )}
 

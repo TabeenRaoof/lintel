@@ -48,10 +48,16 @@ export interface ApplicantDocument {
   messages: string[] // plain-language warnings, already written for the applicant
 }
 
-export interface ApplicantSlot {
+/** The fields every slot has, in both the applicant's and the caseworker's views. */
+export interface SlotFields {
   id: number
-  slot: string // "A" or "B"
-  years: number[] // preferred tax year first, then any other accepted years
+  slot: string // "A" or "B" (NOAs), "P" or "I" (optional; decision 78)
+  label: string // "Notice of Assessment", "Proof of Income Statement", "ID or status document"
+  required: boolean // A and B: required and checked. P and I: optional, never checked
+  years: number[] // preferred tax year first, then any other accepted years; [] if optional
+}
+
+export interface ApplicantSlot extends SlotFields {
   document: ApplicantDocument | null
 }
 
@@ -91,7 +97,8 @@ export interface BatchPage {
 
 export type BatchReason =
   | 'matches'
-  | 'not_noa'
+  | 'not_noa' // we know what it is, and the application doesn't ask for it (a T4, a letter)
+  | 'unmatched' // we can't tell what it is: maybe an ID, which nothing recognises
   | 'duplicate' // the same pages as another file in the batch
   | 'year_not_found'
   | 'years_differ' // its pages show different tax years
@@ -107,24 +114,23 @@ export interface BatchDocument {
   pages: BatchPage[]
 }
 
-export interface BatchSlot {
-  id: number
-  slot: string
-  years: number[]
-}
+export type BatchSlot = SlotFields
 
 export interface BatchProposal {
   batch_id: number
   status: 'proposed' | 'confirmed'
   classifier: string
   slots: BatchSlot[]
-  documents: BatchDocument[] // already sorted: slot A, slot B, other NOAs, everything else
+  documents: BatchDocument[] // already sorted: slots A, B, P, I, other NOAs, everything else
 }
 
+/** One upload made at confirmation. Documents put in one optional slot go in as one upload. */
 export interface BatchResult {
   index: number
+  documents: number[] // the batch documents in this upload
   slot_id: number
   slot: string
+  slot_name: string // "Slot A" or the optional slot's label
   status: UploadStatus
   messages: string[]
   document_id: number
@@ -151,8 +157,11 @@ export interface QueueRow {
   rejected: number
 }
 
-/** passed / flagged come from the automatic check; accepted / rejected from a caseworker. */
-export type Verdict = 'passed' | 'flagged' | 'accepted' | 'rejected' | 'pending'
+/**
+ * passed / flagged come from the automatic check; accepted / rejected from a caseworker;
+ * not_checked is a document in an optional slot nobody has decided on yet.
+ */
+export type Verdict = 'passed' | 'flagged' | 'accepted' | 'rejected' | 'pending' | 'not_checked'
 
 export type DocumentClass = 'noa' | 'reassessment' | 'other_cra' | 'other' | 'unreadable'
 
@@ -215,10 +224,7 @@ export interface DocumentView {
   overrides: OverrideView[]
 }
 
-export interface CaseworkerSlot {
-  id: number
-  slot: string
-  years: number[]
+export interface CaseworkerSlot extends SlotFields {
   current: DocumentView | null
   reassessment_pair: boolean
   history: DocumentView[] // earlier uploads, newest first

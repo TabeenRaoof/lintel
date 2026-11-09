@@ -324,8 +324,16 @@ LOOKS_LIKE_RULES = [
 ]
 
 
+# The batch puts it in its own optional slot (decision 78), so it goes before the other rules.
+PROOF_OF_INCOME = "Proof of Income Statement"
+
+
 def guess_looks_like(pages: list[PageText]) -> str | None:
     all_text = " " + normalize(" ".join(page.text for page in pages)) + " "
+    # A housing office's letter may ask for a Proof of Income Statement by name, so a letter
+    # isn't one (reads_as_a_letter).
+    if " proof of income statement" in all_text and not reads_as_a_letter(pages):
+        return PROOF_OF_INCOME
     for label, phrases in LOOKS_LIKE_RULES:
         if any(phrase in all_text for phrase in phrases):
             return label

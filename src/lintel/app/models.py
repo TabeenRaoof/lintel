@@ -114,14 +114,18 @@ class HouseholdMember(Base):
 
 
 class DocumentSlot(Base):
-    """Slot A or B for one adult. Accepted years are computed from the application date."""
+    """
+    One adult's slot: A or B, an NOA each, whose accepted years are computed from the application
+    date; or P (Proof of Income Statement) or I (ID or status document), optional and not checked
+    (decision 78). services.SLOT_ORDER lists them.
+    """
 
     __tablename__ = "document_slot"
     __table_args__ = (UniqueConstraint("member_id", "slot"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     member_id: Mapped[int] = mapped_column(ForeignKey("household_member.id"), index=True)
-    slot: Mapped[str] = mapped_column(String(1))  # "A" or "B"
+    slot: Mapped[str] = mapped_column(String(1))  # "A", "B", "P" or "I"
 
     member: Mapped[HouseholdMember] = relationship(back_populates="slots")
     documents: Mapped[list["Document"]] = relationship(

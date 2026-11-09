@@ -24,7 +24,7 @@ Use the demo pack: eight named synthetic files, each checked in advance (`python
 3. Upload a wrong-year NOA: the warning names the year found and the year needed.
 4. Upload a T4: "this looks like a T4 slip".
 5. Upload two phone photos of an NOA, one sideways: passes.
-6. Upload everything at once (the photo demo pack's `batch/`: 11 photos and one PDF). The table sorts the pages into documents and proposes a slot for each. The invoice (G01) is tagged "Not part of this application" and set to "Don't use". Say: "Say that was your driver's licence, picked up with everything else in the folder. It's flagged and left out, and when you finish it's deleted, with no copy kept. If we got it wrong, you choose the slot yourself." (Decision 75; the stand-in is an invoice because the generator never makes IDs.) Then D01, tagged "Duplicate": "The same photo, chosen twice under another name. We compare the pages, not the names." (Decision 77.)
+6. Upload everything at once (the photo demo pack's `batch/`: 11 photos and two PDFs), by dragging the files onto the box (decision 79). The table sorts the pages into documents and proposes a slot for each. The Proof of Income Statement (G02) goes to its own optional slot: "Ontario also takes a Proof of Income Statement; it's recognised and filed, and a caseworker looks at it" (decision 78). The invoice (G01) is tagged "Not recognised" and set to "Don't use". Say: "An invoice, picked up with everything else in the folder. We can't tell what it is, so it's left out, and when you finish it's deleted, with no copy kept. If it were your ID, you'd choose "ID or status document" yourself: we don't guess at IDs." (Decisions 75 and 78; the generator never makes IDs.) Then D01, tagged "Duplicate": "the same photo chosen twice, under another name. We compare the pages, not the names." (Decision 77.)
 7. Caseworker signs in: the queue (oldest first), the application, each adult's checklist, the flagged T4, an override with a note, the audit log.
 
 ## 4. The numbers (2 min)
@@ -50,7 +50,7 @@ On a held-out synthetic test set (600 uploads; thresholds tuned on a separate de
 
 - Synthetic data, designed by the same team as the rules: real photos are the real test.
 - Real portals use applicant accounts, not private links; production would run in a Canadian cloud region.
-- Next: Proof of Income Statement (Ontario accepts it), French NOAs, annual reviews (the real volume driver), agency settings screen.
+- Next: checking the Proof of Income Statement like an NOA (today it's filed, not checked), French NOAs, annual reviews (the real volume driver), agency settings screen.
 
 ## 6. DGX Spark (30 s)
 

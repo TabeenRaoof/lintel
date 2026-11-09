@@ -4,6 +4,7 @@ Business logic for the portal, kept out of the web layer so it can be tested dir
 The parts worth reading closely (Walkthrough):
   - application_date_now(): the server sets the date, in Pacific time (decision 29).
   - needs_noa(): who provides NOAs (every member 18+ who isn't a full-time student).
+  - The slots: A and B, an NOA each, required and checked; P and I optional and not checked.
   - upload_document(): store -> fast check -> agency policy -> warn or block -> replace -> audit.
   - apply_agency_policy(): an agency that doesn't accept reassessments treats them as "not an NOA".
   - effective_verdict(): a caseworker's override beats the automatic check.
@@ -89,6 +90,46 @@ def years_for_slot(requirement: SlotRequirement) -> list[int]:
 
 
 # ---------------------------------------------------------------------------
+# The slots each adult who needs NOAs gets
+# ---------------------------------------------------------------------------
+
+# Required and checked: a Notice of Assessment for a tax year each.
+NOA_SLOTS = ("A", "B")
+# Optional, and kept as uploaded, with no automatic check (decision 78): the applicant may add
+# them, a caseworker looks at them. The batch puts a document here only when it recognises it.
+OPTIONAL_SLOTS = {
+    "P": "Proof of Income Statement",
+    "I": "ID or status document",
+}
+SLOT_ORDER = (*NOA_SLOTS, *OPTIONAL_SLOTS)  # how slots are listed: A, B, P, I
+
+
+def is_checked(slot: models.DocumentSlot) -> bool:
+    """Only the NOA slots are checked; anything uploaded to an optional slot is kept as it is."""
+    return slot.slot in NOA_SLOTS
+
+
+def ordered_slots(member: models.HouseholdMember) -> list[models.DocumentSlot]:
+    return sorted(member.slots, key=lambda slot: SLOT_ORDER.index(slot.slot))
+
+
+def slot_years(slot: models.DocumentSlot, requirements: dict[str, SlotRequirement]) -> list[int]:
+    """The tax years an NOA slot asks for, preferred first; none for an optional slot."""
+    return years_for_slot(requirements[slot.slot]) if is_checked(slot) else []
+
+
+def slot_fields(slot: models.DocumentSlot, requirements: dict[str, SlotRequirement]) -> dict:
+    """What both the applicant's and the caseworker's views say about a slot."""
+    return {
+        "id": slot.id,
+        "slot": slot.slot,
+        "label": OPTIONAL_SLOTS.get(slot.slot, "Notice of Assessment"),
+        "required": is_checked(slot),
+        "years": slot_years(slot, requirements),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Audit
 # ---------------------------------------------------------------------------
 
@@ -167,7 +208,7 @@ def create_application(
         db.add(member)
         db.flush()
         if needs_noa(member, application.application_date):
-            db.add_all([models.DocumentSlot(member_id=member.id, slot=s) for s in ("A", "B")])
+            db.add_all([models.DocumentSlot(member_id=member.id, slot=s) for s in SLOT_ORDER])
 
     audit(
         db,
@@ -228,7 +269,7 @@ def apply_agency_policy(result: CheckResult, settings: models.AgencySettings) ->
 @dataclass
 class UploadOutcome:
     document: models.Document
-    result: CheckResult
+    result: CheckResult | None  # None for an optional slot: not checked
     status: str  # "ok", "warning" or "blocked"
     messages: list[str]
 
@@ -260,7 +301,11 @@ def upload_document(
       5. a new current document replaces the old one, which is kept and logged,
       6. queue the thorough check, if one is configured,
       7. write the audit trail.
+    An optional slot (P or I) skips 2, 3, 4 and 6: what's uploaded there is kept as it is.
     """
+    if not is_checked(slot):
+        return _keep_unchecked(db, application, slot, contents, storage_dir, max_bytes, max_files)
+
     settings = application.agency.settings
     requirement = slot_requirements(application)[slot.slot]
     required_years = years_for_slot(requirement)
@@ -268,19 +313,7 @@ def upload_document(
     document = models.Document(slot_id=slot.id, status="pending")
     db.add(document)
     db.flush()
-
-    folder = storage_dir / str(application.agency_id) / str(application.id) / str(document.id)
-    stored = store_files(contents, folder, max_bytes=max_bytes, max_files=max_files)
-    for order, item in enumerate(stored, start=1):
-        db.add(
-            models.DocumentFile(
-                document_id=document.id,
-                page_order=order,
-                stored_name=item.stored_name,
-                content_type=item.content_type,
-                size_bytes=item.size_bytes,
-            )
-        )
+    stored = _store(db, application, document, contents, storage_dir, max_bytes, max_files)
 
     result = verify_document(verifier, [item.path for item in stored], requirement.accepted_years)
     result = apply_agency_policy(result, settings)
@@ -300,21 +333,7 @@ def upload_document(
         document.status = "blocked"
     else:
         status = "warning" if warned else "ok"
-        previous = current_document(slot)
-        if previous is not None:
-            previous.status = "replaced"
-            previous.replaced_at = datetime.now(UTC)
-            audit(
-                db,
-                agency_id=application.agency_id,
-                application_id=application.id,
-                actor="applicant",
-                action="document_replaced",
-                target_type="document",
-                target_id=previous.id,
-                after={"replaced_by": document.id},
-            )
-        document.status = "current"
+        _make_current(db, application, slot, document)
 
     if queue_thorough and document.status == "current":
         db.add(models.Job(document_id=document.id, tier="thorough"))
@@ -342,6 +361,71 @@ def upload_document(
     db.commit()
 
     return UploadOutcome(document, result, status, applicant_messages(result, required_years))
+
+
+def _store(db, application, document, contents, storage_dir, max_bytes, max_files):
+    """Store an upload's files under the document's folder, one DocumentFile row each."""
+    folder = storage_dir / str(application.agency_id) / str(application.id) / str(document.id)
+    stored = store_files(contents, folder, max_bytes=max_bytes, max_files=max_files)
+    for order, item in enumerate(stored, start=1):
+        db.add(
+            models.DocumentFile(
+                document_id=document.id,
+                page_order=order,
+                stored_name=item.stored_name,
+                content_type=item.content_type,
+                size_bytes=item.size_bytes,
+            )
+        )
+    return stored
+
+
+def _make_current(db, application, slot, document) -> None:
+    """The new document becomes the slot's current one; the old one is kept, marked replaced."""
+    previous = current_document(slot)
+    if previous is not None:
+        previous.status = "replaced"
+        previous.replaced_at = datetime.now(UTC)
+        audit(
+            db,
+            agency_id=application.agency_id,
+            application_id=application.id,
+            actor="applicant",
+            action="document_replaced",
+            target_type="document",
+            target_id=previous.id,
+            after={"replaced_by": document.id},
+        )
+    document.status = "current"
+
+
+def _keep_unchecked(
+    db, application, slot, contents, storage_dir, max_bytes, max_files
+) -> UploadOutcome:
+    """An optional slot's upload: stored safely and made current like any other, never checked,
+    so no warning and no verdict. The audit row says it wasn't checked."""
+    document = models.Document(slot_id=slot.id, status="pending")
+    db.add(document)
+    db.flush()
+    stored = _store(db, application, document, contents, storage_dir, max_bytes, max_files)
+    _make_current(db, application, slot, document)
+    audit(
+        db,
+        agency_id=application.agency_id,
+        application_id=application.id,
+        actor="applicant",
+        action="document_uploaded",
+        target_type="document",
+        target_id=document.id,
+        after={
+            "slot": slot.slot,
+            "files": len(stored),
+            "status": document.status,
+            "checked": False,
+        },
+    )
+    db.commit()
+    return UploadOutcome(document, None, "ok", [])
 
 
 def verdict_summary(result: CheckResult) -> dict:
@@ -510,9 +594,12 @@ def latest_check(document: models.Document, tier: str) -> CheckResult | None:
 
 
 def effective_verdict(document: models.Document) -> str:
-    """accepted / rejected (a caseworker decided), or passed / flagged (automatic only)."""
+    """accepted / rejected (a caseworker decided), or passed / flagged (automatic only), or
+    not_checked for a document in an optional slot nobody has decided on yet."""
     if document.overrides:
         return "accepted" if document.overrides[-1].decision == "accept" else "rejected"
+    if not is_checked(document.slot):
+        return "not_checked"
     fast = latest_check(document, "fast")
     if fast is None:
         return "pending"

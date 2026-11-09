@@ -83,7 +83,13 @@ def build_router(get_db, get_state) -> APIRouter:
         ).all()
         rows = []
         for application in applications:
-            slots = [slot for member in application.members for slot in member.slots]
+            # The required slots only: an optional slot left empty doesn't hold anything up.
+            slots = [
+                slot
+                for member in application.members
+                for slot in member.slots
+                if services.is_checked(slot)
+            ]
             current = [services.current_document(slot) for slot in slots]
             uploaded = [doc for doc in current if doc is not None]
             verdicts = [services.effective_verdict(doc) for doc in uploaded]
@@ -113,15 +119,12 @@ def build_router(get_db, get_state) -> APIRouter:
         members = []
         for member in application.members:
             slots = []
-            for slot in member.slots:
-                years = services.years_for_slot(requirements[slot.slot])
+            for slot in services.ordered_slots(member):
                 current = services.current_document(slot)
                 history = [d for d in slot.documents if current is None or d.id != current.id]
                 slots.append(
                     {
-                        "id": slot.id,
-                        "slot": slot.slot,
-                        "years": years,
+                        **services.slot_fields(slot, requirements),
                         "current": _document_view(current) if current else None,
                         "reassessment_pair": services.reassessment_pair(slot),
                         "history": [_document_view(d) for d in reversed(history)],

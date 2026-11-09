@@ -135,7 +135,48 @@ def test_only_adults_who_are_not_students_get_slots(env):
         ],
     )
     members = client.get(f"/api/apply/{token}").json()["members"]
-    assert [len(m["slots"]) for m in members] == [2, 0, 0]
+    # Two NOA slots, then the two optional ones (decision 78).
+    assert [[s["slot"] for s in m["slots"]] for m in members] == [["A", "B", "P", "I"], [], []]
+    assert [s["required"] for s in members[0]["slots"]] == [True, True, False, False]
+
+
+def test_an_optional_slot_keeps_the_upload_without_a_check(env):
+    """Slots P and I (decision 78): stored and made current like any upload, but never checked,
+    so no warning, no check result and no verdict; a new upload replaces the old one, which is
+    kept. The caseworker's queue counts the required slots only."""
+    applicant = new_client(env)
+    token = create_application(applicant, env["agencies"]["ON"])
+    slot = first_slot(applicant, token, "I")
+    assert (slot["label"], slot["required"], slot["years"]) == ("ID or status document", False, [])
+    assert first_slot(applicant, token, "P")["label"] == "Proof of Income Statement"
+
+    first = upload(applicant, token, slot["id"], pdf("t4")).json()  # a check would flag a T4
+    assert (first["status"], first["messages"], first["detected_year"]) == ("ok", [], None)
+    second = upload(applicant, token, slot["id"], pdf("t4 again")).json()
+    assert first_slot(applicant, token, "I")["document"]["status"] == "ok"
+
+    with env["factory"]() as db:
+        kept = db.get(models.Document, first["document_id"])
+        assert (kept.status, kept.checks) == ("replaced", [])
+        assert db.get(models.Document, second["document_id"]).status == "current"
+        uploaded = db.scalars(
+            select(models.AuditLog).where(models.AuditLog.action == "document_uploaded")
+        ).all()
+        assert [row.after["checked"] for row in uploaded] == [False, False]
+        assert not db.scalars(
+            select(models.AuditLog).where(models.AuditLog.action == "verdict_fast")
+        ).all()
+        application_id = services.application_by_token(db, token).id
+
+    caseworker = new_client(env)
+    login(caseworker)
+    detail = caseworker.get(f"/api/caseworker/applications/{application_id}").json()
+    slots = {s["slot"]: s for s in detail["members"][0]["slots"]}
+    assert list(slots) == ["A", "B", "P", "I"]
+    assert slots["I"]["current"]["verdict"] == "not_checked"
+    assert slots["I"]["current"]["fast"] is None
+    row = next(r for r in caseworker.get("/api/caseworker/applications").json())
+    assert (row["slots_needed"], row["slots_uploaded"]) == (2, 0)
 
 
 def test_good_noa_passes(env):

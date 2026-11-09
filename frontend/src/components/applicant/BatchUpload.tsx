@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { useEffect, useId, useState, type ChangeEvent, type DragEvent } from 'react'
 import { ApiError, batchThumbnailUrl, confirmBatch, uploadBatch } from '../../api'
 import { applicantYearsText, plural } from '../../format'
 import type { BatchProposal, BatchReason, BatchResult, BatchSlot } from '../../types'
@@ -11,12 +11,19 @@ const DONT_USE = ''
 
 // Rows flagged in the table, left out ("Don't use") unless the applicant chooses a slot.
 const FLAGS: Partial<Record<BatchReason, string>> = {
-  not_noa: 'Not part of this application', // chosen by mistake: an invoice, an ID...
+  not_noa: 'Not part of this application', // we know what it is: a T4, a letter...
+  unmatched: 'Not recognised', // we can't tell: an invoice chosen by mistake, or maybe an ID
   duplicate: 'Duplicate', // the same pages as another file in the batch
 }
 
 function slotText(slot: BatchSlot): string {
+  if (!slot.required) return slot.label // "Proof of Income Statement": optional, no year
   return `Slot ${slot.slot}: tax year ${applicantYearsText(slot.years)}`
+}
+
+/** Files dragged from the desktop or a folder (not text or a link dragged from the page). */
+function draggingFiles(event: { dataTransfer: DataTransfer | null }): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files')
 }
 
 interface BatchUploadProps {
@@ -27,7 +34,8 @@ interface BatchUploadProps {
 /**
  * "Upload everything at once" (decision 62), offered when one adult needs NOAs.
  *
- *  1. The applicant chooses all their files: PDFs, photos, even documents we don't need.
+ *  1. The applicant chooses all their files, or drags them onto the box: PDFs, photos, even
+ *     documents we don't need.
  *  2. The server reads each page, groups the pages into documents and suggests a slot for each.
  *  3. The applicant checks the table (sorted by slot), changes any "Use for" choice, confirms.
  *  4. Each document they put in a slot is uploaded and checked exactly like a single upload; the
@@ -44,15 +52,56 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
   const [proposal, setProposal] = useState<BatchProposal | null>(null)
   const [choices, setChoices] = useState<Record<number, string>>({})
   const [results, setResults] = useState<BatchResult[] | null>(null)
+  const [dragging, setDragging] = useState(false)
 
-  function handleFilesChosen(event: ChangeEvent<HTMLInputElement>) {
-    const chosen = Array.from(event.target.files ?? [])
-    event.target.value = ''
+  // A file dropped just outside the box would make the browser open it, leaving this page and
+  // the files chosen so far. So, anywhere else on the page, a dropped file does nothing.
+  useEffect(() => {
+    function ignore(event: globalThis.DragEvent) {
+      if (event.defaultPrevented || !draggingFiles(event)) return // the box handled it
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    }
+    window.addEventListener('dragover', ignore)
+    window.addEventListener('drop', ignore)
+    return () => {
+      window.removeEventListener('dragover', ignore)
+      window.removeEventListener('drop', ignore)
+    }
+  }, [])
+
+  /** Chosen in the file chooser or dropped on the box: added to the list, checked the same way. */
+  function add(chosen: File[]) {
     if (chosen.length === 0) return
     const [merged, problems] = addFiles(selected, chosen, MAX_FILES)
     setSelected(merged)
     setFileError(problems)
     setResults(null)
+  }
+
+  function handleFilesChosen(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    add(chosen)
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!draggingFiles(event)) return
+    event.preventDefault() // lets the files be dropped here
+    event.dataTransfer.dropEffect = 'copy'
+    setDragging(true)
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    // Moving onto the button or the text inside the box isn't leaving it.
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragging(false)
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDragging(false)
+    add(Array.from(event.dataTransfer.files))
   }
 
   async function handleSort() {
@@ -107,8 +156,9 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
     <section className="batch-section" aria-labelledby="batch-heading">
       <h2 id="batch-heading">Upload everything at once</h2>
       <p>
-        Have several documents? Choose them all here, in any order. We'll sort the pages into documents and suggest
-        where each one goes. You check the list before anything is added. You can still upload to each slot below.
+        Have several documents? Choose them all here, or drag them onto the box, in any order. We'll sort the pages
+        into documents and suggest where each one goes. You check the list before anything is added. You can still
+        upload to each slot below.
       </p>
 
       {error && (
@@ -125,7 +175,7 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
             <ul className="message-list">
               {results.map((result) => (
                 <li key={result.index}>
-                  <strong>Slot {result.slot}:</strong>{' '}
+                  <strong>{result.slot_name}:</strong>{' '}
                   {result.status === 'ok'
                     ? 'received.'
                     : result.status === 'blocked'
@@ -143,18 +193,28 @@ export function BatchUpload({ token, onConfirmed }: BatchUploadProps) {
 
       {!proposal && !busy && (
         <div className="upload">
-          <input
-            id={inputId}
-            className="file-input"
-            type="file"
-            multiple
-            accept={ACCEPT}
-            onChange={handleFilesChosen}
-            aria-describedby={hintId}
-          />
-          <label htmlFor={inputId} className="button button-secondary file-label">
-            {selected.length ? 'Add more files' : 'Choose all your files'}
-          </label>
+          {/* Dragging is a shortcut: the button does the same, and is what keyboard users get. */}
+          <div
+            className={dragging ? 'drop-zone drop-zone-active' : 'drop-zone'}
+            onDragEnter={handleDragOver}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <input
+              id={inputId}
+              className="file-input"
+              type="file"
+              multiple
+              accept={ACCEPT}
+              onChange={handleFilesChosen}
+              aria-describedby={hintId}
+            />
+            <label htmlFor={inputId} className="button button-secondary file-label">
+              {selected.length ? 'Add more files' : 'Choose all your files'}
+            </label>
+            <p className="drop-zone-text">{dragging ? 'Drop them here' : 'or drag your files here'}</p>
+          </div>
           <p className="hint" id={hintId}>
             {TYPES_TEXT}, up to {MAX_FILES} files, each under 15 MB. Phone photos: one photo per page.
           </p>

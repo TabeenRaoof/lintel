@@ -26,6 +26,10 @@ stage it stands in for something like a driver's licence, which the generator ne
 
 D01 is P02's page 2 photo again under another name, the same photo chosen twice: the batch flags
 it as a duplicate and leaves it out (decision 77). Its name puts it first in a file picker.
+
+G02 is a generated Proof of Income Statement (SPECIMEN-stamped PDF, invented layout): the batch
+should put it in the adult's optional slot P (decision 78). It isn't in section 2, since slot P
+isn't checked.
 """
 
 import argparse
@@ -49,8 +53,8 @@ from lintel.evaluation.manifest import (
     load_manifest,
     should_pass,
 )
-from lintel.generator.fake_data import make_faker
-from lintel.generator.negatives import build_invoice
+from lintel.generator.fake_data import make_faker, make_person
+from lintel.generator.negatives import build_invoice, build_proof_of_income
 from lintel.generator.stamp import save_pdf
 from lintel.verification.contract import NOA_CLASSES, DocumentClass, applicant_issues
 from lintel.verification.decide import verify_document
@@ -59,10 +63,11 @@ from lintel.verification.year_rule import required_slots
 
 # The live batch: two NOAs that fill both slots, plus the wrong documents people upload
 # (last year's notice, a T4, the housing office's own letter, the GST/HST look-alike) and a
-# document that has nothing to do with the application (G01, chosen by mistake) and the same
-# photo chosen twice (D01).
-DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16", "G01", "D01"]
+# document that has nothing to do with the application (G01, chosen by mistake), the same
+# photo chosen twice (D01) and a Proof of Income Statement for the optional slot P (G02).
+DEFAULT_BATCH = ["P01", "P02", "P12", "P14", "P15", "P16", "G01", "D01", "G02"]
 MISTAKE_ID = "G01"
+PROOF_ID = "G02"
 DUPLICATE_ID = "D01"
 DUPLICATE_OF = ("P02", 2)  # the document and page D01 repeats
 
@@ -78,6 +83,7 @@ FILE_STEMS = {
 NO_SLOT = {
     "unreadable": "couldn't read",
     "not_noa": "not needed",
+    "unmatched": "not needed",  # left out the same way; only the table's tag differs
     "duplicate": "duplicate",
     "year_not_found": "year not found",
     "years_differ": "years differ",
@@ -92,6 +98,7 @@ class PhotoDocument:
     item: ManifestItem  # the true answer
     files: list[Path]  # the cleaned copies in all/, in page order
     repeats: str | None = None  # D01: the document whose page it repeats
+    slot: str | None = None  # G02: the optional slot it belongs in
 
 
 def load_documents(print_dir: Path, out_dir: Path) -> list[PhotoDocument]:
@@ -129,6 +136,24 @@ def mistaken_document(out_dir: Path, accepted_years: list[int]) -> PhotoDocument
     return PhotoDocument(MISTAKE_ID, "Invoice, chosen by mistake (generated PDF)", item, [target])
 
 
+def proof_of_income_document(out_dir: Path, year: int) -> PhotoDocument:
+    """G02: a generated Proof of Income Statement for `year` (fixed seed), saved to out_dir/all."""
+    rng, fake = random.Random(1109), make_faker(1109)
+    target = out_dir / "all" / f"{PROOF_ID}-proof-of-income-{year}.pdf"
+    save_pdf(build_proof_of_income(rng, make_person(fake, rng), year), target)
+    item = ManifestItem(
+        id=f"generated-proof-of-income-{PROOF_ID}",
+        files=[target.name],
+        dataset=Dataset.EASY_NEGATIVE,
+        input_type=InputType.TEXT_PDF,
+        true_class=DocumentClass.OTHER_CRA,
+        true_year=year,
+        accepted_years=[year],
+    )
+    what = f"Proof of Income Statement for {year} (generated PDF)"
+    return PhotoDocument(PROOF_ID, what, item, [target], slot="P")
+
+
 def duplicate_document(
     documents: list[PhotoDocument], out_dir: Path, of: tuple[str, int]
 ) -> PhotoDocument | None:
@@ -145,8 +170,9 @@ def duplicate_document(
 
 
 def slot_options(application_date: date) -> list[SlotOption]:
-    """The demo application's slots, with made-up ids (1, 2) for propose_slot()."""
-    return [
+    """The demo application's slots, with made-up ids for propose_slot(): A and B (1, 2), then
+    the optional P and I (3, 4)."""
+    noa_slots = [
         SlotOption(
             n,
             slot.slot,
@@ -154,12 +180,15 @@ def slot_options(application_date: date) -> list[SlotOption]:
         )
         for n, slot in enumerate(required_slots(application_date), start=1)
     ]
+    return [*noa_slots, SlotOption(3, "P", []), SlotOption(4, "I", [])]
 
 
 def expected_slot(document: PhotoDocument, options: list[SlotOption]) -> str:
     """Where the batch should put it: the slot for its year, else why not."""
     if document.repeats:
         return NO_SLOT["duplicate"]
+    if document.slot:
+        return document.slot
     item = document.item
     if item.true_class in NOA_CLASSES:
         for option in options:
@@ -257,11 +286,13 @@ def build(
     documents.append(mistaken_document(out_dir, options[0].years))
     if duplicate := duplicate_document(documents, out_dir, duplicate_of):
         documents.append(duplicate)
+    documents.append(proof_of_income_document(out_dir, options[1].years[0]))
     known = {document.id for document in documents}
     if unknown := sorted(set(batch_ids) - known):
         raise ValueError(f"Not in the print pack: {', '.join(unknown)}")
     batch = [document for document in documents if document.id in batch_ids]
-    singles = [document for document in documents if not document.repeats]  # section 2
+    # Section 2: the NOA slots' check, so neither the copy nor G02 (slot P isn't checked).
+    singles = [d for d in documents if not d.repeats and not d.slot]
     max_files = Settings().max_files_per_batch
     if sum(len(document.files) for document in batch) > max_files:
         raise ValueError(f"A batch can hold at most {max_files} files.")
@@ -290,16 +321,18 @@ def build(
         checked_by[label], check_seconds[label] = check_documents(make_verifier(name), singles)
 
     labels, check_labels = list(sorters), list(checkers)
-    slot_text = ", ".join(f"{o.slot} ({o.years[0]})" for o in options)
+    slot_text = ", ".join(f"{o.slot} ({o.years[0]})" for o in options if o.years)
     lines = [
         "# Photo demo pack (synthetic, SPECIMEN-stamped, photographed)",
         "",
         f"Made for an application dated {application_date.isoformat()} with one adult; the "
-        f"slots ask for {slot_text}. The photos are Tabeen's iPhone photos of the printed print "
+        f"slots ask for {slot_text}, plus the optional P (Proof of Income Statement) and I (ID "
+        "or status document). The photos are Tabeen's iPhone photos of the printed print "
         "pack (data/print), copied as an upload stores them (no metadata). G01 is a generated "
         "invoice (PDF), the document chosen by mistake: the batch should flag it and leave it "
         f"out. {DUPLICATE_ID} is a photo chosen twice: it should be flagged as a duplicate and "
-        "left out. True answers come from the generator.",
+        f"left out. {PROOF_ID} is a generated Proof of Income Statement (PDF): it should go to "
+        "slot P. True answers come from the generator.",
         "",
         "## 1. Upload everything at once (the live demo)",
         "",

@@ -73,16 +73,11 @@ def build_router(get_db, get_state) -> APIRouter:
         members = []
         for member in application.members:
             slots = []
-            for slot in member.slots:
-                years = services.years_for_slot(requirements[slot.slot])
+            for slot in services.ordered_slots(member):
+                fields = services.slot_fields(slot, requirements)
                 current = services.current_document(slot)
                 slots.append(
-                    {
-                        "id": slot.id,
-                        "slot": slot.slot,
-                        "years": years,
-                        "document": _applicant_document_view(current, years),
-                    }
+                    {**fields, "document": _applicant_document_view(current, fields["years"])}
                 )
             members.append(
                 {
@@ -145,7 +140,7 @@ def build_router(get_db, get_state) -> APIRouter:
         return {
             "status": outcome.status,
             "messages": outcome.messages,
-            "detected_year": outcome.result.tax_year,
+            "detected_year": outcome.result.tax_year if outcome.result else None,
             "document_id": outcome.document.id,
         }
 

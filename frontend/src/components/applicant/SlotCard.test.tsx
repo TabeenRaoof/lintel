@@ -12,7 +12,22 @@ vi.mock('../../api', async (importOriginal) => ({
 
 const upload = vi.mocked(uploadToSlot)
 
-const EMPTY_SLOT: ApplicantSlot = { id: 11, slot: 'A', years: [2024], document: null }
+const EMPTY_SLOT: ApplicantSlot = {
+  id: 11,
+  slot: 'A',
+  label: 'Notice of Assessment',
+  required: true,
+  years: [2024],
+  document: null,
+}
+const ID_SLOT: ApplicantSlot = {
+  id: 14,
+  slot: 'I',
+  label: 'ID or status document',
+  required: false,
+  years: [],
+  document: null,
+}
 
 function pdf(name = 'noa.pdf') {
   return new File(['%PDF-1.7'], name, { type: 'application/pdf' })
@@ -34,6 +49,21 @@ describe('SlotCard', () => {
   it('names the tax year the slot needs', () => {
     setup()
     expect(screen.getByRole('heading').textContent).toBe('Notice of Assessment for tax year 2024')
+  })
+
+  it('names an optional slot, and saves what is uploaded there without a check', async () => {
+    upload.mockResolvedValue({ status: 'ok', messages: [], detected_year: null, document_id: 8 })
+    render(<SlotCard token="tok" slot={ID_SLOT} onUploaded={vi.fn()} />)
+    const user = userEvent.setup()
+    expect(screen.getByRole('heading').textContent).toBe('ID or status document')
+    expect(screen.getByText('Optional. Add it if you have one.')).toBeTruthy()
+
+    await user.upload(screen.getByLabelText('Choose files'), pdf('licence.pdf'))
+    await user.click(screen.getByRole('button', { name: 'Upload 1 file' }))
+
+    expect(upload).toHaveBeenCalledWith('tok', 14, [expect.any(File)])
+    expect(await screen.findByText('Saved')).toBeTruthy()
+    expect(screen.queryByText(/Looks good/)).toBeNull()
   })
 
   it('offers the documents on file as one PDF to download, and nothing to download before', () => {

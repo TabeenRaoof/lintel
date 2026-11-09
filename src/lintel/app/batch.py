@@ -40,7 +40,15 @@ from lintel.app import models, services
 from lintel.app.services import InvalidRequest, NotFound
 from lintel.app.storage import UploadRejected, store_files
 from lintel.verification.grouping import GroupedDocument, group_pages
-from lintel.verification.pages import BatchFile, PageReading, PageType, TooManyPages
+from lintel.verification.pages import (
+    BLANK_PAGE,
+    MODEL_NOT_NOA,
+    BatchFile,
+    PageReading,
+    PageType,
+    TooManyPages,
+)
+from lintel.verification.rules import PROOF_OF_INCOME
 
 THUMBNAIL_SIDE = 320
 
@@ -52,8 +60,8 @@ class BatchFailed(RuntimeError):
 @dataclass
 class SlotOption:
     slot_id: int
-    slot: str  # "A" or "B"
-    years: list[int]  # the preferred year first
+    slot: str  # "A" or "B" (NOAs), "P" or "I" (optional, services.OPTIONAL_SLOTS)
+    years: list[int]  # the preferred year first; none for an optional slot
 
 
 # ---------------------------------------------------------------------------
@@ -63,26 +71,41 @@ class SlotOption:
 
 def propose_slot(document: GroupedDocument, options: list[SlotOption]) -> tuple[int | None, str]:
     """
-    (slot id or None, reason). Only a readable NOA or reassessment with a tax year gets a slot:
+    (slot id or None, reason). Only a readable document gets a slot.
+
+    A Proof of Income Statement (the rules read its title) goes to slot P.
+
+    An NOA or reassessment with a tax year goes to
       1. the slot whose preferred year is the document's year,
       2. else a slot that also accepts that year (the early-year window),
       3. else none: "wrong_year".
     No year: "year_not_found", or "years_differ" when its pages show different years.
     Two documents may get the same slot (an NOA and its reassessment): both are uploaded, the
     reassessment last, and the existing rule flags the pair for the caseworker.
+
+    Anything else gets no slot: "not_noa" when the rules named it (a T4, a letter) and the
+    application doesn't ask for it, "unmatched" when nothing named it. That may be an ID:
+    nothing recognises an ID (we never make test IDs), so the applicant chooses slot I. A model
+    only ever says "not an NOA", and its type for such a page is a guess (gemma3:4b called an
+    invoice a tax document), so it doesn't count as knowing.
     """
     if not document.readable:
         return None, "unreadable"
+    if document.looks_like == PROOF_OF_INCOME:
+        slot_p = next((option for option in options if option.slot == "P"), None)
+        return (slot_p.slot_id, "matches") if slot_p else (None, "not_noa")
     if not document.is_noa:
-        return None, "not_noa"
+        named = document.looks_like not in (None, MODEL_NOT_NOA, BLANK_PAGE)
+        return None, "not_noa" if named else "unmatched"
     year = document.tax_year
     if year is None:
         # Its pages may show years that tie (grouping.GroupedDocument.tax_year).
         return None, "years_differ" if len(document.years) > 1 else "year_not_found"
-    for option in options:
+    noa_options = [option for option in options if option.years]
+    for option in noa_options:
         if option.years[0] == year:
             return option.slot_id, "matches"
-    for option in options:
+    for option in noa_options:
         if year in option.years:
             return option.slot_id, "matches"
     return None, "wrong_year"
@@ -113,11 +136,15 @@ def describe(document: dict, options: list[SlotOption]) -> tuple[str, str | None
     # 2024 NOA", and a T4 has a year of its own.
     if document["tax_year"] is not None and is_noa:
         label = f"{label}, tax year {document['tax_year']}"
-    # Rows tagged in the table (BatchUpload.tsx): "not_noa" ("Not part of this application")
-    # and "duplicate" ("Duplicate").
+    # Rows tagged in the table (BatchUpload.tsx): "not_noa" ("Not part of this application"),
+    # "unmatched" ("Not recognised") and "duplicate" ("Duplicate").
     notes = {
         "matches": None,
-        "not_noa": 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.',
+        "not_noa": 'Set to "Don\'t use". If this application asks for it, choose where it goes.',
+        "unmatched": (
+            "We couldn't tell what this is, so it's set to \"Don't use\". If it's your ID or "
+            'status document, choose that under "Use for".'
+        ),
         "duplicate": (
             f"The same pages as {document.get('duplicate_of')}, so it's set to \"Don't use\"."
         ),
@@ -131,8 +158,8 @@ def describe(document: dict, options: list[SlotOption]) -> tuple[str, str | None
 def slot_options(member: models.HouseholdMember, application: models.Application):
     requirements = services.slot_requirements(application)
     return [
-        SlotOption(slot.id, slot.slot, services.years_for_slot(requirements[slot.slot]))
-        for slot in member.slots
+        SlotOption(slot.id, slot.slot, services.slot_years(slot, requirements))
+        for slot in services.ordered_slots(member)
     ]
 
 
@@ -344,10 +371,11 @@ def create_batch(
 
 
 def batch_view(batch: models.UploadBatch, application: models.Application) -> dict:
-    """The proposal as the applicant's table shows it, sorted: by slot, then the NOAs with no
-    slot yet, then everything else, then the duplicates; by tax year within each."""
+    """The proposal as the applicant's table shows it, sorted: by slot (A, B, P, I), then the
+    NOAs with no slot yet, then everything else, then the duplicates; by tax year within each."""
     member = next(m for m in application.members if m.id == batch.member_id)
     options = slot_options(member, application)
+    requirements = services.slot_requirements(application)
     slot_order = {option.slot_id: n for n, option in enumerate(options)}
 
     rows = []
@@ -383,7 +411,9 @@ def batch_view(batch: models.UploadBatch, application: models.Application) -> di
         "batch_id": batch.id,
         "status": batch.status,
         "classifier": batch.classifier,
-        "slots": [{"id": o.slot_id, "slot": o.slot, "years": o.years} for o in options],
+        "slots": [
+            services.slot_fields(slot, requirements) for slot in services.ordered_slots(member)
+        ],
         "documents": rows,
     }
 
@@ -480,6 +510,8 @@ def confirm_batch(
       - A slot must be one of this adult's slots.
       - Order: slot A before B; within a slot an NOA before a reassessment, so a reassessment
         ends up current and the pair is flagged, as with single uploads.
+      - The documents put in one optional slot are added as one upload, so none replaces
+        another (a passport and a PR card, both "ID or status document").
       - The audit row records what each document was, the proposed slot and the chosen one.
       - Then the batch's files are deleted (see the top of this file), with a second audit row.
     """
@@ -505,15 +537,33 @@ def confirm_batch(
         return (slot.slot, is_reassessment, index)
 
     chosen = sorted((i for i, s in assignments.items() if s is not None), key=order)
-    results = []
+    uploads: list[list[int]] = []  # the documents in each upload, in order
+    by_optional_slot: dict[int, list[int]] = {}
     for index in chosen:
-        document = batch.documents[index]
         slot = slots[assignments[index]]
+        if services.is_checked(slot):
+            uploads.append([index])
+        elif slot.id in by_optional_slot:
+            by_optional_slot[slot.id].append(index)
+        else:
+            by_optional_slot[slot.id] = [index]
+            uploads.append(by_optional_slot[slot.id])
+
+    results = []
+    for indexes in uploads:
+        slot = slots[assignments[indexes[0]]]
+        contents = [
+            content
+            for index in indexes
+            for content in document_contents(
+                batch, batch.documents[index], application, storage_dir
+            )
+        ]
         outcome = services.upload_document(
             db,
             application,
             slot,
-            document_contents(batch, document, application, storage_dir),
+            contents,
             verifier,
             storage_dir,
             max_bytes=max_bytes,
@@ -522,9 +572,11 @@ def confirm_batch(
         )
         results.append(
             {
-                "index": index,
+                "index": indexes[0],
+                "documents": indexes,
                 "slot_id": slot.id,
                 "slot": slot.slot,
+                "slot_name": services.OPTIONAL_SLOTS.get(slot.slot, f"Slot {slot.slot}"),
                 "status": outcome.status,
                 "messages": outcome.messages,
                 "document_id": outcome.document.id,

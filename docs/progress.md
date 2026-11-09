@@ -320,3 +320,15 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - Spark session 3 (Nov 9): unzip the kit over `~/lintel-s2`, rerun the batch (12 files) with the new sorter.
 - Still open: several documents sent to one slot (Slot B); less likely to show now that the notices stay whole.
 
+## 2026-11-09: optional slots, drag and drop
+
+**Done** (decisions 78 and 79)
+- Each adult who needs NOAs now also gets two optional slots: Proof of Income Statement (P) and ID or status document (I). Uploads there are kept as they are, never checked; the caseworker sees "Not checked". Progress and the caseworker queue count A and B only.
+- The batch proposes slot P for a Proof of Income Statement (the rules read its title; not inside a letter). Nothing recognises an ID: a document we can't tell is tagged "Not recognised", with a note pointing to slot I. Documents put in one optional slot go in as one upload.
+- Demo: G02, a generated Proof of Income Statement (SPECIMEN-stamped PDF), in the photo demo pack's batch (13 files now). The invoice G01 is now tagged "Not recognised"; the talk track (presentation outline, step 6) changed with it.
+- The batch upload takes files dragged onto its box.
+
+**Next**
+- Tabeen reviews: who gets the optional slots (adults who need NOAs only), one slot each, and the new wording.
+- Applications created before today have no P or I slots: start a new one for the demo.
+

@@ -16,6 +16,8 @@ interface SlotCardProps {
 
 /**
  * One document "slot" for one adult: which tax year it needs, what's on file, and the upload.
+ * An optional slot (Proof of Income Statement, ID or status document; decision 78) has no year
+ * and no check: what's uploaded is saved for the caseworker as it is.
  *
  * Applicants only ever see plain-language messages from the server here: no check details,
  * issue codes or confidence numbers (those are for caseworkers).
@@ -92,14 +94,21 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
   return (
     <article className="slot-card">
       <header className="slot-card-header">
-        <h4>Notice of Assessment for tax year {applicantYearsText(slot.years)}</h4>
+        <h4>{slot.required ? `Notice of Assessment for tax year ${applicantYearsText(slot.years)}` : slot.label}</h4>
         <StatusBadge status={onFile?.status ?? null} />
       </header>
+      {!slot.required && <p className="hint slot-optional">Optional. Add it if you have one.</p>}
 
       {/* --- The result of the upload that just finished --- */}
-      {result?.status === 'ok' && (
+      {result?.status === 'ok' && slot.required && (
         <Alert tone="success" title={result.detected_year ? `Looks good — tax year ${result.detected_year} found` : 'Looks good'}>
           <p>Your document has been saved. You don't need to do anything else for this one.</p>
+        </Alert>
+      )}
+
+      {result?.status === 'ok' && !slot.required && (
+        <Alert tone="success" title="Saved">
+          <p>Your caseworker will look at it. We don't check this document automatically.</p>
         </Alert>
       )}
 
@@ -177,7 +186,7 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
 
       {/* --- Upload control --- */}
       {uploading ? (
-        <Spinner label="Checking your document…" />
+        <Spinner label={slot.required ? 'Checking your document…' : 'Saving your document…'} />
       ) : (
         <div className="upload">
           {/* The real file input is visually hidden but still focusable; the label looks like a
@@ -217,7 +226,7 @@ export function SlotCard({ token, slot, onUploaded }: SlotCardProps) {
                 ))}
               </ul>
               <button type="button" className="button button-primary" onClick={handleUpload}>
-                Upload and check {plural(selected.length, 'file')}
+                {slot.required ? 'Upload and check' : 'Upload'} {plural(selected.length, 'file')}
               </button>
             </>
           )}

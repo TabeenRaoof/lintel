@@ -170,7 +170,15 @@ function SlotSection({ slot, onChanged }: { slot: CaseworkerSlot; onChanged: (me
   return (
     <article className="slot-section">
       <h3>
-        Slot {slot.slot} <span className="muted">· required tax year {yearsText(slot.years)}</span>
+        {slot.required ? (
+          <>
+            Slot {slot.slot} <span className="muted">· required tax year {yearsText(slot.years)}</span>
+          </>
+        ) : (
+          <>
+            {slot.label} <span className="muted">· optional, not checked automatically</span>
+          </>
+        )}
       </h3>
 
       {slot.reassessment_pair && (
@@ -191,6 +199,7 @@ function SlotSection({ slot, onChanged }: { slot: CaseworkerSlot; onChanged: (me
           title="Current document"
           document={slot.current}
           requiredYears={slot.years}
+          checked={slot.required}
           allowOverride
           onChanged={() => onChanged('Decision saved.')}
         />
@@ -207,6 +216,7 @@ function SlotSection({ slot, onChanged }: { slot: CaseworkerSlot; onChanged: (me
               title={`Upload of ${formatDateTime(document.uploaded_at)}`}
               document={document}
               requiredYears={slot.years}
+              checked={slot.required}
               allowOverride={false}
               onChanged={() => onChanged('Decision saved.')}
             />

@@ -1147,6 +1147,11 @@ fieldset.members legend {
   background: var(--color-bg);
 }
 
+/* Wide enough for "Slot A: tax year 2024" and "Proof of Income Statement" in full. */
+.batch-table select {
+  min-width: 14rem;
+}
+
 .batch-thumbs {
   display: flex;
   flex-wrap: wrap;
@@ -1169,6 +1174,32 @@ fieldset.members legend {
 .batch-label {
   margin: 0;
   font-weight: 600;
+}
+
+/* The batch's drop box: dashed, and highlighted while files are dragged over it. */
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg-subtle);
+}
+
+.drop-zone-active {
+  border-color: var(--color-primary);
+  background: var(--color-info-bg);
+}
+
+.drop-zone-text {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.slot-optional {
+  margin-top: 0;
 }
 
 .batch-flag {

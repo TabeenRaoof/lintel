@@ -82,7 +82,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 
 ## After Nov 12 (or if time)
 
-Full per-adult checklist, agency settings screen, multi-document page notes, 72B model if dropped, CI, Proof of Income Statement, cloud deploy in a Canadian region.
+Full per-adult checklist, agency settings screen, multi-document page notes, 72B model if dropped, CI, checking the Proof of Income Statement (filed unchecked since decision 78), cloud deploy in a Canadian region.
 
 ## Open questions and the task each one blocks
 

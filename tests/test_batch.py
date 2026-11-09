@@ -36,7 +36,7 @@ from lintel.generator import negatives
 from lintel.generator.fake_data import make_faker, make_person
 from lintel.generator.noa import NoaSpec, build_noa
 from lintel.verification.contract import CheckResult, DocumentClass, Source
-from lintel.verification.grouping import group_pages
+from lintel.verification.grouping import GroupedDocument, group_pages
 from lintel.verification.pages import (
     BLANK_PAGE,
     MODEL_NOT_NOA,
@@ -465,7 +465,7 @@ def test_the_table_says_what_the_model_saw_only_as_far_as_it_matters():
     }
     label, note = describe(model_row, options)
     assert label == "Not a Notice of Assessment"
-    assert note == 'Set to "Don\'t use". If it is a Notice of Assessment, choose its slot.'
+    assert note == 'Set to "Don\'t use". If this application asks for it, choose where it goes.'
     rules_row = {**model_row, "looks_like": "T4 slip"}
     assert describe(rules_row, options)[0] == "T4 slip"
 
@@ -630,9 +630,10 @@ def new_application(client, agency_id, adults=1) -> str:
 
 
 def slot_years(client, token) -> dict[str, tuple[int, int]]:
-    """{"A": (slot id, preferred year), "B": ...}; the years depend on today's date."""
+    """{"A": (slot id, preferred year), "B": ...}; the years depend on today's date. The NOA
+    slots only: the optional P and I have no year."""
     view = client.get(f"/api/apply/{token}").json()
-    return {s["slot"]: (s["id"], s["years"][0]) for s in view["members"][0]["slots"]}
+    return {s["slot"]: (s["id"], s["years"][0]) for s in view["members"][0]["slots"] if s["years"]}
 
 
 def send_batch(client, token, *contents, names=None):
@@ -693,7 +694,7 @@ def test_batch_proposes_slots_in_a_sorted_table_and_confirming_fills_them(tmp_pa
 
     # The slots now hold the documents, exactly as if uploaded one by one.
     slots = client.get(f"/api/apply/{token}").json()["members"][0]["slots"]
-    assert [s["document"]["status"] for s in slots] == ["ok", "ok"]
+    assert [s["document"] and s["document"]["status"] for s in slots] == ["ok", "ok", None, None]
     with factory() as db:
         actions = [a.action for a in db.scalars(select(models.AuditLog))]
     assert "batch_uploaded" in actions and "batch_confirmed" in actions
@@ -954,6 +955,83 @@ def test_real_rules_sort_split_and_check_a_batch(tmp_path):
         ("A", "ok", []),
         ("B", "ok", []),
     ]
+
+
+def test_a_proof_of_income_statement_goes_to_slot_p_and_ids_to_one_upload(tmp_path):
+    """Decision 78. The rules name the statement, so it's proposed for slot P. Nothing recognises
+    an ID, so it is "unmatched", and the applicant chooses slot I; two documents put in slot I go
+    in as one upload, so neither replaces the other. Neither optional slot is checked."""
+    client, factory, agency_id, _ = make_env(
+        tmp_path, verifier=RulesVerifier(), classifier=RulesPageClassifier()
+    )
+    token = new_application(client, agency_id)
+    a_id, a_year = slot_years(client, token)["A"]
+    slots = {
+        s["slot"]: s["id"] for s in client.get(f"/api/apply/{token}").json()["members"][0]["slots"]
+    }
+    rng, fake = random.Random(6), make_faker(6)
+    statement = negatives.build_proof_of_income(rng, make_person(fake, rng), a_year)
+    # Stand-ins for two ID documents: pages nothing recognises (we never make test IDs).
+    first_id, second_id = negatives.build_invoice(rng, fake), negatives.build_invoice(rng, fake)
+
+    proposal = send_batch(
+        client,
+        token,
+        pdf_bytes(noa_document(a_year)),
+        pdf_bytes(statement),
+        pdf_bytes(first_id),
+        pdf_bytes(second_id),
+        names=["noa.pdf", "statement.pdf", "id-1.pdf", "id-2.pdf"],
+    ).json()
+    rows = proposal["documents"]
+    assert [(r["proposed_slot_id"], r["reason"]) for r in rows] == [
+        (a_id, "matches"),
+        (slots["P"], "matches"),
+        (None, "unmatched"),
+        (None, "unmatched"),
+    ]
+    assert rows[1]["label"] == "Proof of Income Statement" and rows[1]["note"] is None
+    assert "ID or status document" in rows[2]["note"]
+    assert [(s["slot"], s["required"]) for s in proposal["slots"]] == [
+        ("A", True),
+        ("B", True),
+        ("P", False),
+        ("I", False),
+    ]
+
+    answers = {row["index"]: row["proposed_slot_id"] for row in rows}
+    answers[rows[2]["index"]] = answers[rows[3]["index"]] = slots["I"]
+    results = confirm(client, token, proposal["batch_id"], answers).json()["results"]
+    assert [(r["slot"], r["slot_name"], r["documents"], r["status"]) for r in results] == [
+        ("A", "Slot A", [rows[0]["index"]], "ok"),
+        ("I", "ID or status document", [rows[2]["index"], rows[3]["index"]], "ok"),
+        ("P", "Proof of Income Statement", [rows[1]["index"]], "ok"),
+    ]
+    with factory() as db:
+        id_document = db.get(models.Document, results[1]["document_id"])
+        assert (len(id_document.files), id_document.checks) == (2, [])
+        assert db.get(models.Document, results[2]["document_id"]).checks == []
+
+
+def test_unmatched_and_not_needed_are_told_apart():
+    """A document the rules named (a T4, a letter) isn't needed; one nothing named may be an ID,
+    even when the model guessed a type for it (gemma3:4b called an invoice a tax document)."""
+    options = [SlotOption(1, "A", [2024]), SlotOption(2, "P", []), SlotOption(3, "I", [])]
+    t4 = GroupedDocument([page(0, "other_cra", "not_noa", looks_like="T4 slip")])
+    letter = GroupedDocument([page(0, "other", "not_noa", looks_like="letter")])
+    unknown = GroupedDocument([page(0, "other", "not_noa", looks_like=MODEL_NOT_NOA)])
+    guessed = GroupedDocument([page(0, "other_cra", "not_noa", looks_like=MODEL_NOT_NOA)])
+    blank = GroupedDocument([page(0, "other", "not_noa", looks_like=BLANK_PAGE)])
+    statement = GroupedDocument(
+        [page(0, "other_cra", "not_noa", looks_like="Proof of Income Statement")]
+    )
+    assert propose_slot(t4, options) == (None, "not_noa")
+    assert propose_slot(letter, options) == (None, "not_noa")
+    assert propose_slot(unknown, options) == (None, "unmatched")
+    assert propose_slot(guessed, options) == (None, "unmatched")
+    assert propose_slot(blank, options) == (None, "unmatched")
+    assert propose_slot(statement, options) == (2, "matches")
+    assert propose_slot(statement, options[:1]) == (None, "not_noa")  # no slot P: not needed
 
 
 # ---------------------------------------------------------------------------

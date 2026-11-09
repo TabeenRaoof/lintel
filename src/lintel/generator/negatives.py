@@ -9,6 +9,8 @@ Hard negatives look like they could fool a careless check:
   - a housing agency letter asking for the NOA (it mentions "Notice of Assessment").
 Easy negatives: a blank page, a letter, an invoice. (Photos of non-documents are made in
 render.py.)
+Also a Proof of Income Statement: not an NOA, but the batch puts it in its own optional slot
+(decision 78), so the batch demo has one (photo_demo.py, G02).
 
 Every page is created with Sheet, so every page is stamped (guardrail 4).
 """
@@ -266,4 +268,56 @@ def build_invoice(rng, fake: Faker) -> pymupdf.Document:
     sheet.line(50, y, 548, y)
     sheet.text(400, y + 16, "Total", size=10, style="bold")
     sheet.text_right(540, y + 16, fmt_money(total, cents=True), size=10, style="bold")
+    return document
+
+
+def build_proof_of_income(rng, person, year) -> pymupdf.Document:
+    """
+    A Proof of Income Statement for one tax year, on an invented layout like every other page
+    here: the placeholder header, the title, the tax year, the address and a few income lines.
+    Nothing an NOA has (its title, its "Tax assessment" heading, "We assessed your..."), so the
+    rules call it a Proof of Income Statement and never an NOA.
+    """
+    document = pymupdf.open()
+    sheet = _sheet(document, rng)
+    _placeholder_header(sheet)
+    sheet.text(515, 34, "Page 1", size=10)
+    sheet.text(50, 92, "Proof of Income Statement", size=17, style="bold")
+    sheet.line(305, 100, 548, 100, width=1.0)
+    rows = [
+        ("Social insurance number", masked_sin(rng)),
+        ("Tax year", str(year)),
+        ("Printed on", f"Oct {rng.randint(1, 28)}, {year + 1}"),
+    ]
+    y = 116
+    for label, value in rows:
+        sheet.text(310, y, label, size=9, style="bold")
+        sheet.text(440, y, value, size=9.5)
+        sheet.line(305, y + 8, 548, y + 8)
+        y += 22
+    sheet.lines_of_text(50, 178, person.address_lines(), size=9, leading=11, style="mono")
+    sheet.lines_of_text(
+        50,
+        262,
+        ["This statement lists the income amounts on file for the tax year shown above."],
+        size=9.5,
+        leading=16,
+    )
+    total = money(rng, 22_000, 95_000)
+    net = total - money(rng, 0, 6_000)
+    taxable = net - money(rng, 0, 2_000)
+    sheet.text(50, 300, "Line", size=9, style="bold")
+    sheet.text(110, 300, "Description", size=9, style="bold")
+    sheet.text_right(540, 300, "Amount", size=9, style="bold")
+    sheet.line(50, 306, 548, 306)
+    y = 322
+    for line, label, amount in [
+        ("15000", "Total income", total),
+        ("23600", "Net income", net),
+        ("26000", "Taxable income", taxable),
+    ]:
+        sheet.text(50, y, line, size=9.5)
+        sheet.text(110, y, label, size=9.5)
+        sheet.text_right(540, y, fmt_money(amount, cents=True), size=9.5)
+        y += 18
     return document

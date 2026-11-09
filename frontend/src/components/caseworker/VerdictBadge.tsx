@@ -6,6 +6,7 @@ const VERDICTS: Record<Verdict, { label: string; tone: string }> = {
   accepted: { label: 'Accepted', tone: 'info' }, // a caseworker accepted it
   rejected: { label: 'Rejected', tone: 'danger' }, // a caseworker rejected it
   pending: { label: 'Pending', tone: 'neutral' }, // no check result yet
+  not_checked: { label: 'Not checked', tone: 'neutral' }, // an optional slot: never checked
 }
 
 export function VerdictBadge({ verdict }: { verdict: Verdict }) {

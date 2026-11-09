@@ -7,9 +7,10 @@ what the caseworker opens.
   - Photos go in as they are: a JPEG is embedded byte for byte and turned upright by its page,
     not by saving it again. A PDF's pages are copied in without its own metadata (author,
     software).
-  - What goes in: the slot's current document. When that is a reassessment paired with an NOA for
-    the same year (services.reassessment_pair), the NOA comes first, then the reassessment. Each is
-    still checked on its own; the PDF only puts them together.
+  - What goes in: the slot's current document (any slot, the optional ones too). When that is a
+    reassessment paired with an NOA for the same year (services.reassessment_pair), the NOA comes
+    first, then the reassessment. Each is still checked on its own; the PDF only puts them
+    together.
   - Each photo becomes a page the shape of the photo, scaled to fit a Letter page (8.5 x 11 in).
 """
 
@@ -53,8 +54,16 @@ def slot_year(slot: models.DocumentSlot) -> int:
     return services.years_for_slot(services.slot_requirements(application)[slot.slot])[0]
 
 
+def slot_title(slot: models.DocumentSlot) -> str:
+    if not services.is_checked(slot):
+        return services.OPTIONAL_SLOTS[slot.slot]
+    return f"Notice of Assessment, tax year {slot_year(slot)}"
+
+
 def pdf_filename(slot: models.DocumentSlot) -> str:
     """No names in it: the file may be saved, emailed or printed."""
+    if not services.is_checked(slot):
+        return services.OPTIONAL_SLOTS[slot.slot].lower().replace(" ", "-") + ".pdf"
     return f"notice-of-assessment-{slot_year(slot)}.pdf"
 
 
@@ -77,7 +86,7 @@ def slot_pdf(slot: models.DocumentSlot, storage_dir: Path) -> bytes | None:
                 _add_notice(pdf, "One file couldn't be added here. The original is still on file.")
     pdf.set_metadata(
         {
-            "title": f"Notice of Assessment, tax year {slot_year(slot)}",
+            "title": slot_title(slot),
             "creator": "Lintel",
             "producer": "Lintel",
         }

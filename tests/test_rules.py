@@ -15,7 +15,13 @@ from lintel.generator.noa import NoaSpec, build_noa
 from lintel.generator.stamp import save_pdf
 from lintel.verification.contract import DocumentClass, Issue
 from lintel.verification.decide import verify_document
-from lintel.verification.rules import PageText, Word, find_page_marker, find_tax_year_on_page
+from lintel.verification.rules import (
+    PageText,
+    Word,
+    find_page_marker,
+    find_tax_year_on_page,
+    guess_looks_like,
+)
 from lintel.verification.text_layer import NoTextLayerError, TextLayerVerifier
 
 CRA_SAMPLE = Path(__file__).parent.parent / "reference" / "cra-sample-noa.pdf"
@@ -221,6 +227,30 @@ def test_agency_letter_asking_for_an_noa_is_not_one(rng, fake, tmp_path):
     assert result.document_class == DocumentClass.OTHER
     assert result.looks_like is None  # not "T1 return", though it mentions the tax return
     assert result.issues == [Issue.NOT_NOA]
+
+
+def test_a_proof_of_income_statement_is_named_and_is_not_an_noa(rng, fake, tmp_path):
+    """Decision 78: the rules name it, so the batch can put it in slot P. In an NOA slot it gets
+    the usual "not an NOA" warning, naming what it looks like."""
+    statement = negatives.build_proof_of_income(rng, make_person(fake, rng), 2025)
+    result = check(save(statement, tmp_path), accepted=frozenset({2025}))
+    assert result.document_class == DocumentClass.OTHER_CRA
+    assert result.looks_like == "Proof of Income Statement"
+    assert result.issues == [Issue.NOT_NOA]
+
+
+def test_a_letter_asking_for_a_proof_of_income_statement_is_not_one():
+    letter = page_of(
+        [],
+        lines=[
+            "Dear Pat Example,",
+            "Please send your Notice of Assessment or Proof of Income Statement for 2025.",
+            "Sincerely,",
+        ],
+    )
+    assert guess_looks_like([letter]) is None
+    statement = page_of([], lines=["Proof of Income Statement", "Tax year 2025"])
+    assert guess_looks_like([statement]) == "Proof of Income Statement"
 
 
 @pytest.mark.parametrize("builder", [negatives.build_letter, negatives.build_invoice])

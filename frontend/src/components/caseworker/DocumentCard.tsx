@@ -16,12 +16,13 @@ interface DocumentCardProps {
   title: string
   document: DocumentView
   requiredYears: number[]
+  checked: boolean // false in an optional slot: no automatic checks to show (decision 78)
   allowOverride: boolean // only the current document gets the Accept / Reject form
   onChanged: () => void
 }
 
 /** One uploaded document: verdict, what each check found, files, and caseworker decisions. */
-export function DocumentCard({ title, document, requiredYears, allowOverride, onChanged }: DocumentCardProps) {
+export function DocumentCard({ title, document, requiredYears, checked, allowOverride, onChanged }: DocumentCardProps) {
   return (
     <div className="document-card">
       <div className="document-card-header">
@@ -33,7 +34,9 @@ export function DocumentCard({ title, document, requiredYears, allowOverride, on
         {STATUS_TEXT[document.status] ?? document.status} · document #{document.id}
       </p>
 
-      {document.fast ? (
+      {!checked ? (
+        <p className="muted">Not checked automatically: an optional document. Open the files to review it.</p>
+      ) : document.fast ? (
         <CheckDetails
           title="Automatic check (fast)"
           check={document.fast}
@@ -44,7 +47,7 @@ export function DocumentCard({ title, document, requiredYears, allowOverride, on
         <p className="muted">Automatic check: no result yet.</p>
       )}
 
-      {document.thorough ? (
+      {!checked ? null : document.thorough ? (
         <>
           <CheckDetails
             title="Second check (thorough)"
