@@ -368,3 +368,8 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - Tabeen: the 3-minute talk (order, wording, whether to name the company), narration for the clip, in person or a submitted file, organizer Q4.
 - Tabeen decides whether to fix oddities a to c, and the "pages missing" warning on photos, before Nov 12.
 - Still open from before: the review of decisions 78 and 79, the core-logic walkthrough, freezing the code before batch 2 is scored.
+
+**Later on Nov 11: the deck** (decision 80)
+- Tabeen approved the 3-minute talk: the demo third, his parts 3 and 4 merged, the company not named. [presentation-3min.md](presentation-3min.md) is now the script; the outline points to it.
+- Built `data/presentation/Lintel-3min.pptx` (gitignored, since it holds the clip): five slides in the app's green, the 49 s clip embedded on slide 3 with a cover frame from it, and the script with timings in the speaker notes. Passes the file checks; every slide rendered and checked in LibreOffice. Not opened in PowerPoint or Keynote, since neither is on this Mac.
+- LibreOffice installed with Homebrew for that check (a stale cask record from Oct 1 had to be cleared first).

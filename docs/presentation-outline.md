@@ -1,5 +1,7 @@
 # Presentation outline: Nov 12 (draft for Tabeen to edit)
 
+**For Nov 12, use [presentation-3min.md](presentation-3min.md)** (decision 80): the slot is 3 minutes. This longer version is kept for a longer talk.
+
 Audience: hackathon judges and attendees, technical but not housing experts. About 8–10 minutes: talk, live demo, numbers.
 
 ## 1. The problem (1 min)
