@@ -80,6 +80,16 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T17 | **Real held-out evaluation.** Tabeen runs T3 in aggregate-only mode on his own documents, outside the repo and without Claude. | Counts recorded; nothing else leaves the machine. | — | 0.5 | Must |
 | T18 | **Write-up, demo script, slides.** Claude drafts; Tabeen edits. | Results reported by input type, synthetic and real kept apart, time saved stated as a hypothesis. | — | 2–3 | Must |
 
+## Still to do after Spark session 3 (added Nov 11)
+
+| Task | Who | When |
+| --- | --- | --- |
+| Decide: present in person or submit a file (3 minutes in all, either way) | Tabeen | Before Nov 12 |
+| Narrate or caption the 49 s clip; the 3-minute talk ([presentation-3min.md](presentation-3min.md), a proposal) | Tabeen | Before Nov 12 |
+| Ask the organizer Q4: how the judges score Spark use | Tabeen | Before Nov 12 |
+| Oddities a to c from session 3 (results.md, "The caseworker side"): fix or leave | Tabeen decides; Claude builds | — |
+| Spark cleanup: `~/lintel-s2`, `~/Downloads/lintel-s2.zip` and `lintel-s2-nov4.zip`, `~/Desktop/lintel-s2-results.tgz` and `lintel-s3-results.tgz`, the two PDFs, `~/Videos/Screencasts/*.webm`. Revoke the Open WebUI API key. Whether the account was signed out on Nov 10: unconfirmed. | Tabeen | After the hackathon (needs Spark access) |
+
 ## After Nov 12 (or if time)
 
 Full per-adult checklist, agency settings screen, multi-document page notes, 72B model if dropped, CI, checking the Proof of Income Statement (filed unchecked since decision 78), cloud deploy in a Canadian region.

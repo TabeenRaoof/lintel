@@ -243,6 +243,7 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - **Re-scored** (results.md): `gemma3:4b` misses 39 → 7 of 317, failed checks 32 → 0; false rejections and year errors unchanged. All 7 remaining misses now carry the caseworker flag. No other stored result had a year out of range, so their numbers stand. The old reports are kept in `eval_results/before-decision-72/`.
 - **Mac throughput baseline** (gemma3:4b, two rounds per level): Ollama's default (1 at a time) gives 18–25 pages a minute at every level; 4 at a time with a 4,096-token context gives the Mac's best, 28–30 pages a minute, with each of 16 people waiting about 35 s. 16 at a time adds nothing, and with Ollama's own context choice (32k per request) it slowed to 8–19 pages a minute on 32 GB. Ollama is back on its defaults.
 - **Found:** `gemma3:4b` called 21 look-alikes NOAs (14 were warned for another reason); `second.py` asks about all 21 and the real notices it passed.
+  *Correction (Nov 11): the 21 is the Mac's recording (Nov 3). `second.py` asks about the pages the Spark's own answers call a notice, and the Spark's Nov 4 answers called 20 look-alikes a notice: the same pages except `t1-0424`. All 20 were asked in session 3.*
 - **Secrets and data check** (decision 74), files and all 43 commits: no data or results folders, no `.env`, no images or PDFs, no key-like strings; `.env.example` holds placeholders only; no GitHub remote yet.
 - Kit rebuilt: `data/spark-s2/lintel-s2.zip` (153 MB, 616 pages and their texts, `second.py`). 184 Python tests and 25 front-end tests pass.
 
@@ -332,3 +333,38 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 - Tabeen reviews: who gets the optional slots (adults who need NOAs only), one slot each, and the new wording.
 - Applications created before today have no P or I slots: start a new one for the demo.
 
+## 2026-11-10: Spark session 3, the last
+
+**Done**
+- **Kit:** `~/lintel-s2` survived from Nov 4 to Nov 10. The first unzip used Nov 4's zip, still in `~/Downloads` (10 batch files). The Nov 9 zip (`ad09507`, 13 batch files) was then downloaded, the old one renamed `lintel-s2-nov4.zip`, the batch folder cleared and the kit unzipped again (`unzip -o` never deletes a file). The Spark's Tesseract is 5.3.4.
+- **Batch demo:** the 13 files sorted as on the Mac on Nov 9, on all 9 rows. About 28 s to sort on the Spark against 15 s on the Mac, one run each: no speed claim. In [results.md](results.md), "The Spark, session 3".
+- **Caseworker:** the optional slots behave as designed; three oddities, explained on Nov 11 (results.md).
+- **A3, the second opinion:** qwen3:32b flagged all 20 look-alikes gemma3:4b had called a notice, and 10 of 367 real notices, all 10 photos with thin OCR text. About 26 minutes.
+- **Organizer:** 3 minutes in all per person or team, as a video or a talk; no live Spark demo on Nov 12; Q4 still open (results.md).
+- **Demo recording:** a 49 s clip (H.264, 30 fps, 1858×962) with the private link blurred and the browser bar cropped. The sort plays 8× faster, labelled with its real time ("about 28 s"). No narration yet. Checked with OCR every 0.1 s: no readable private link. On the Mac it is `~/Downloads/Lintel demo on Spark 2026-11-10.mp4` (the session's notes call it "(edited)"). The other versions show the private link. No video goes in the repo.
+- Screenshots for the slides (Firefox print to PDF, stitched across page breaks, cropped to the content): `docs/screens/spark-2026-11-10/`.
+
+**Found**
+- **The caseworker sign-in failed** for `casey.ontario` (the error text wasn't recorded). Fixed by stopping the app, deleting `~/lintel-s2/app/data` and starting it again (new password). That also deleted the first application, so the demo was redone. Cause unconfirmed: Nov 4's password still set (the seed never changes a password), a typo, or the cookie: the applicant tab was on `127.0.0.1:8765` and the runbook's link uses `localhost:8765`.
+- **A Mac run that morning (09:49) showed old wording** and blank "Use for" cells on P01, P02 and G02, on a clean `ad09507` checkout ([top](screens/spark-2026-11-10/mac-run-old-code-batch-top.png), [tagged rows](screens/spark-2026-11-10/mac-run-old-code-batch-tagged.png); evidence only, not a result). Explained on Nov 11.
+
+## 2026-11-11: session 3 recorded; the oddities explained
+
+**Done**
+- Session 3's results unpacked to `eval_results/spark-s3/results/`, next to session 2's. Nov 4's five files match `eval_results/spark-s2/` by SHA-256 (`setup-app.txt` matches the rerun's copy).
+- **A3 recounted** on the Mac from the generator's labels: every number matches the Spark's log (results.md).
+- **"21 look-alikes" traced:** the Mac's recording (Nov 3). The Spark's Nov 4 answers called 20 look-alikes a notice, and those 20 are what A3 asked about. Corrected in the Nov 3 entry and in results.md.
+- **The Mac run of Nov 10 ran old code.** It wrote application 3 and batch 3 to the repo's own `data/lintel-dev.db`, so the server ran from this folder, not from a kit copy. Application 3 has slots A and B only, while `ad09507` gives every adult A, B, P and I. The batch used `rules+vlm:gemma3:4b`, which first appears in `7d76cd3`. So a server started with code between `7d76cd3` (Nov 8, 00:57) and `ad09507` (Nov 9, 01:25) was still running. Most likely it was the one started on the evening of Nov 8, since the first application in that database is from 23:16 (unconfirmed).
+  - The server reads the front-end files from disk on every request, so it served the new front end (rebuilt Nov 9 at 01:24) with the old API.
+  - The old API's slot list has no `label` or `required`, so the new front end's option text came out empty: the blank "Use for" cells.
+  - The old API also explains the old note and badge, and G02 read as a 2025 NOA (no Proof of Income Statement rule yet).
+  - Why `pgrep` found no server at 09:57 is unconfirmed.
+  - The two unzipped kits under `data/spark-s2/` (`lintel-s2`, and `lintel-s2 2`, unzipped Nov 10 at 09:49) are both the Nov 9 build and hold no database, so they are not the cause.
+- **Oddities a to c** (results.md, "The caseworker side"): "NOA pages: 2" lists which pages, not how many; the check after a batch is the rules alone, and their OCR misses photo pages; the audit keeps the sorter's labels, and 1999 is the invoice's own date. No code changed.
+- Runbook lessons in [runbooks.md](runbooks.md) (section 8); to-dos in [tasks.md](tasks.md); decision 75 now points to 78 for the changed note and badge.
+- A 3-minute version of the talk, proposed in [presentation-3min.md](presentation-3min.md); [presentation-outline.md](presentation-outline.md) unchanged until Tabeen approves.
+
+**Next**
+- Tabeen: the 3-minute talk (order, wording, whether to name the company), narration for the clip, in person or a submitted file, organizer Q4.
+- Tabeen decides whether to fix oddities a to c, and the "pages missing" warning on photos, before Nov 12.
+- Still open from before: the review of decisions 78 and 79, the core-logic walkthrough, freezing the code before batch 2 is scored.

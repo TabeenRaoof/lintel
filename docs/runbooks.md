@@ -223,3 +223,19 @@ Batch 1 is the development set: Claude looked at it and fixes the photo reading 
    ```
    Its items are named `print2-...`, so they never mix with batch 1's.
 5. Tell Claude the photos are in. Before scoring, Claude commits the evaluation code and the rules as they are and records that commit with the results; nothing changes between the freeze and the score. Then the rules and Gemma 4 12B run on `data/print-2/manifest.jsonl` (`eval_results/print2-rules.jsonl`, `eval_results/print2-gemma.jsonl`).
+
+## 8. Lessons from the Spark sessions (Nov 10)
+
+- **Check a kit zip before unzipping it:**
+  ```bash
+  ls -lh --time-style=long-iso lintel-s2.zip
+  unzip -l lintel-s2.zip | head -5                        # the entries' dates are the build's
+  unzip -l lintel-s2.zip | grep -c 'demo/photos/batch/.'  # how many batch files
+  ```
+  Firefox saves a download whose name is taken as `lintel-s2(1).zip`, so move the old zip aside first.
+- **`unzip -o` never deletes a file:** clear `demo/photos/batch` before unzipping a new kit over an old one.
+- **`ls -h` shows MiB, rounded up:** 157M is about 164 MB.
+- **On the Mac (zsh), don't put `# comments` on a command line:** an interactive zsh passes them to the command as arguments. (The comments above are for bash on the Spark.)
+- **The caseworker password is set on the first run only** (the seed never changes it). Open the caseworker page on the same host as the applicant tab: both `localhost` or both `127.0.0.1`.
+- **Restart the app after every pull or commit** (Ctrl+C, then start it again). A running server keeps its old Python code but serves the new front-end files, and the mix shows wrong text (the Mac on Nov 10).
+- **Screenshots and recordings:** Firefox's print to PDF puts the page's address, the private link, in the header. GNOME's screencast records the whole screen unless you choose a selection.

@@ -162,7 +162,7 @@ Scored under the rules as of Nov 3: a year outside 1990–2099 on a page the mod
 | gemma3:4b, before decision 72 | 3/283 (≤ 2.7%) | 39/317 (≤ 15.8%) | 10/355 (≤ 4.7%) | 32 |
 
 - **Re-scored under decision 72.** On 32 easy negatives (21 letters, 11 invoices) the model gave a year from 1971 to 1989, calling 31 of them another tax-agency document. The strict rule rejected each whole answer, and a failed check never warns the applicant, so all 32 were misses. Now the year is dropped and they get their "not an NOA" warning. Every other stored result was checked: no other model ever gave a year out of range, so their numbers stand.
-- **The 7 misses left are look-alikes it called NOAs:** 5 of the 10 housing-office letters asking for an NOA and 2 GST/HST "Notice of assessment" look-alikes. All 7 now carry the caseworker flag (`model_only_noa`), since plain code found no NOA page on them. In all, `gemma3:4b` called 21 look-alikes NOAs; the other 14 got a warning for another reason (a wrong or missing year).
+- **The 7 misses left are look-alikes it called NOAs:** 5 of the 10 housing-office letters asking for an NOA and 2 GST/HST "Notice of assessment" look-alikes. All 7 now carry the caseworker flag (`model_only_noa`), since plain code found no NOA page on them. In all, `gemma3:4b` called 21 look-alikes NOAs; the other 14 got a warning for another reason (a wrong or missing year). (This is the Mac's recording. The Spark's, on Nov 4, called 20 look-alikes NOAs: the same pages except `t1-0424`. The second opinion in session 3 was asked about those 20.)
 - **Quality signals per model** (decisions 55 and 72; from the stored results):
 
 | Model | Years out of range | NOA by the model only (flagged) | of which real notices |
@@ -205,7 +205,7 @@ Seconds are the median wait per page. No errors in any run.
 
 ## The Spark, session 2 (Nov 4)
 
-gemma3:4b through Open WebUI's Ollama passthrough, the only access students get. Ollama 0.40.13, as on the Mac, and the same model file (digest `68ceab7e468a31c9…`, a full match). Synthetic pages stamped SPECIMEN only. The second opinion (A3) didn't run. Results in `eval_results/spark-s2/` (gitignored).
+gemma3:4b through Open WebUI's Ollama passthrough, the only access students get. Ollama 0.40.13, as on the Mac, and the same model file (digest `68ceab7e468a31c9…`, a full match). Synthetic pages stamped SPECIMEN only. The second opinion (A3) didn't run in this session; it ran in session 3 (below). Results in `eval_results/spark-s2/` (gitignored).
 
 ### Speed (A1, `load.py`, two rounds)
 
@@ -302,6 +302,67 @@ Documents sorted right (whole, and into the right slot or the right reason for n
 | Rules + Gemma 4 12B | — | 15 of 16 (the same P13) |
 
 "Before" for the models comes from replaying their saved page answers through the old grouping. **These are development-set numbers:** the changes were made looking at these pages, so they flatter. Batch 2 is the honest test (decision 57): its photos are scored before anyone looks at them, with this code frozen first. Times aren't compared here: Ollama reuses recently seen pages, so back-to-back runs on the same photos get faster.
+
+## The Spark, session 3 (Nov 10)
+
+The last Spark session; there is no more access before Nov 12. The kit was the Nov 9 build (`ad09507`): 13 batch files, optional slots, drag and drop. Synthetic SPECIMEN documents only, and every applicant name was invented. Results in `eval_results/spark-s3/` (gitignored): today's second-opinion files, plus Nov 4's, which match `eval_results/spark-s2/` byte for byte (SHA-256; `setup-app.txt` matches the rerun's copy, the later of Nov 4's two).
+
+### The batch demo
+
+Northbrook Housing Office, one adult, all 13 files from `demo/photos/batch`, sorted by `rules+vlm:gemma3:4b` with the Spark's Tesseract 5.3.4. One run. The table matched the Mac's of Nov 9 (same commit, Tesseract 5.5.4) on all 9 rows, in the same order:
+
+| Document | What the table said | Use for |
+| --- | --- | --- |
+| P01, NOA 2024, 2 photos | Notice of Assessment, tax year 2024 | Slot A: tax year 2024 |
+| P02, NOA 2025, 3 photos | Notice of Assessment, tax year 2025 | Slot B: tax year 2025 |
+| G02, Proof of Income Statement (PDF) | Proof of Income Statement | Proof of Income Statement |
+| P12, NOA 2023 | "This application needs tax years 2024 and 2025." | Don't use |
+| P14 T4 slip, P15 letter, P16 GST/HST notice | each "Not part of this application" | Don't use |
+| G01, invoice (PDF) | Not a Notice of Assessment, "Not recognised" | Don't use |
+| D01, P02's page 2 under another name | Notice of Assessment, tax year 2025, "Duplicate" | Don't use |
+
+"We found 9 documents", and the button said "Add 3 documents". Screenshots: [the top of the table](screens/spark-2026-11-10/batch-table-top.png) and [the tagged rows](screens/spark-2026-11-10/batch-table-tagged.png) (P12's row falls between the two).
+
+- **Sort time:** about 28 s (± 1 s) from clicking Sort to the table, measured on the screen recording of a later run (the John Y application). The Mac on Nov 9 took 15 s. One run each, so no speed claim; why the Spark took longer isn't known.
+- **After "Add 3 documents":** Slots A and B said "Needs attention" (the known "Some pages seem to be missing" warning on photos, progress.md Nov 8), the Proof of Income Statement said "Received", and 2 of 2 required documents were uploaded.
+- A Mac run of the same files that morning is left out: it ran old code (progress.md, Nov 11).
+
+### The caseworker side
+
+Checked on a second application (the Mark K one; the first was deleted by the sign-in fix, progress.md Nov 10). [The optional documents](screens/spark-2026-11-10/caseworker-optional-documents.png): the Proof of Income Statement "optional, not checked automatically", badge "Not checked"; the ID or status document "Nothing uploaded yet." As designed (decision 78). Also [Slot A's check](screens/spark-2026-11-10/caseworker-slot-a-check.png) and [the audit log](screens/spark-2026-11-10/caseworker-audit-log.png).
+
+Three oddities, explained on Nov 11 (no code changed):
+- **a) Slot A: "Pages: 2 received; NOA pages: 2" next to "File also contains non-NOA pages".** A misleading label, not a contradiction. "NOA pages" lists *which* pages the rules recognised (`noa_pages.join(', ')` in `CheckDetails.tsx`), not how many: "NOA pages: 2" means page 2 only. The check after confirming is the fast check: the rules alone ("rules · OCR and rules"), which read the joined photos again without the sorter's page labels. Their OCR didn't recognise P01's page 1. So page 1 seemed missing ("pages missing", the applicant's warning), and one of the two pages wasn't an NOA page (`extra_pages`, caseworker only). The Mac gives the same: `noa_pages [2]`, both issues.
+- **b) Slot B: "3 received; NOA pages: 1".** The same cause: the Spark's rules recognised page 1 of 3. The Mac's recognise pages 1 and 3, with the same two issues; the difference is most likely Tesseract 5.3.4 against 5.5.4 (unconfirmed).
+- **c) Audit log, `batch_confirmed`: document 0 recorded as `"type":"other_cra","tax_year":1999`.** Document 0 is G01, the invoice (documents are numbered in file-name order, the duplicate last). The audit keeps each document's labels from the sorter (`doc_type`, `tax_year`), and for G01 those are gemma3:4b's: it gives a page that isn't an NOA the nearest type on its list (decision 75), and 1999 is the invoice's own date (`Date: 1999-11-21`, made up by the generator; decision 72 keeps years from 1990 to 2099). The applicant saw "Not recognised", which the audit doesn't record. The Mac's sort of the same files stored the same label.
+- **Possible fixes, Tabeen's call:** say "recognised as NOA: page 2" instead of "NOA pages: 2"; after a batch, check the joined pages with the sorter's page labels instead of reading them again (this would also stop the "pages missing" warning on P01 and P02); in the audit, record the reason the applicant saw (`unmatched`), or no year on a document that isn't a notice.
+
+### Second opinion: qwen3:32b on page text (A3)
+
+qwen3:32b (32.8B parameters, Q4_K_M, a 20.2 GB file, 40,960-token context) on the same Ollama 0.40.13 through the passthrough. Two workers, seed 7, thinking off, from 11:12:17 to 11:38:21 (about 26 minutes; the 50-minute cap wasn't reached). It read page 1's text as the rules read it on the Mac (text layer, else Tesseract 5.5.4), with "specimen" taken out (decision 71 (g)), for every page gemma3:4b called a notice in the Spark's Nov 4 answers: 387 pages. **Recounted on the Mac from the generator's labels, not from `second.py`'s summary: every number matches the Spark's log.**
+
+| Pages gemma3:4b called a notice | Asked | qwen3:32b would flag for a caseworker | What qwen3:32b said |
+| --- | --- | --- | --- |
+| Look-alikes | 20 | **20** | other 11, other_cra 9 |
+| Real notices | 367 | **10** | accepted: noa 271, reassessment 86; flagged: unreadable 9, other 1 |
+
+- **Look-alikes:** 10 housing-office letters and 1 printed one, 5 GST/HST "Notice of assessment" look-alikes and 1 printed one, 3 T1 returns. All 11 housing-office letters (the decision-55 gap) came back "other".
+- **Real notices:** 299 clean, 11 printed, 30 wrong-year and 1 printed, 15 page-1-only and 1 printed, 10 missing a middle page.
+- **The 10 doubts follow thin text, not misreadings:** all 10 are photos (7 blurred synthetic photos; the printed P01, P08 and P13). Their prompts were 237 to 317 tokens long, against 333 to 458 for the 357 accepted. The prompt wrapper is the same for every page, so the difference is how much text OCR got.
+- **95% intervals (Clopper-Pearson), for scale only:** 20/20 → 83.2–100%; 10/367 → 1.3–5.0%. Report counts: synthetic pages only, and few look-alikes.
+- Errors 0; answers that reasoned first 0. Median 8.1 s per request (95th percentile 8.2 s); 52.1 minutes summed over the two workers.
+- **Not in the app.** A doubt would only ever add a caseworker flag (`decide.add_second_opinion`, decision 71 (h)), and so far that rule runs in scoring only. `score.py --second` hasn't been run on these answers yet.
+- **Slide line (draft):** "A 32B text model on the Spark flagged all 20 look-alikes the 4B vision model let through, including the 11 housing-office letters, and doubted 10 of 367 real notices, all photos with thin OCR text."
+
+### The organizer's answers (Nov 10, as Tabeen relayed them)
+
+- **3 minutes is the whole slot** per person or team, as a video or a presentation. Tabeen labelled the first answer Q2; it answers Q3, the projector question (mapping unconfirmed).
+- **Q3:** no live demo from the Spark on Nov 12.
+- **Q4, how the judges score Spark use:** "not sure". Still open.
+- **Q6, others on the Spark during the slots:** "no" (whether this came from the organizer: unconfirmed).
+- **Q7, qwen3:32b for up to 50 minutes:** not asked as such; A3 ran 26 minutes with nobody else present.
+- **The `--parallel` follow-up:** no answer recorded.
+- **Q2, files kept until Nov 12:** moot, with no sessions left. Observed: kept from Nov 4 to Nov 10.
 
 ## Export paths: does the model survive the trip back to the Mac? (Nov 2)
 
