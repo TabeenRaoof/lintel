@@ -377,10 +377,10 @@ Tabeen answered the open list (decisions 55, 57, 59, 62, 63, 67, 68, 69, 70, 71;
 ## 2026-12-24: the repository goes public
 
 **Done**
-- Tabeen made `TabeenRaoof/lintel` public (decision 81). GitHub had `main` up to Nov 4 (`fe8bdfc`); the 11 commits since and today's were pushed after the secrets and data check of the files and the whole history.
+- Tabeen made `TabeenRaoof/lintel` public (decision 81). GitHub had `main` up to Nov 4 (`8dfd2e1`); the 11 commits since and today's were pushed after the secrets and data check of the files and the whole history.
 - Vite 8.3.5 → 8.3.8 (its dev server's remote code execution advisory, fixed in 8.3.7) and parse5 8.0.1 → 8.1.1 (a denial-of-service advisory, through jsdom in the tests). `npm audit` finds nothing; a clean `npm ci`, the front-end tests and the build pass.
 - For readers of the public repo: the Feature Spec's "How to use this skeleton" section and unanswered prompts removed (it said to delete them before sharing); a status line on the Feature Spec and the Build Plan pointing to decisions.md; links to screenshots, which are never committed, now plain text; a test application's name taken out of results.md. README: CI badge, test counts, the `--build` note, `npm ci`, Tesseract on Ubuntu.
-- 208 Python tests and 29 front-end tests pass; ruff clean.
+- 208 Python tests and 29 front-end tests pass; ruff clean. CI on GitHub passed (207 passed, 1 skipped: the CRA sample isn't there); `astral-sh/setup-uv` v6 → v7 after its warning that v6 runs on the deprecated Node 20.
 
 **Next**
 - Tabeen: a licence, or none.
