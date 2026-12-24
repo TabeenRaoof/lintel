@@ -2,6 +2,8 @@
 
 Oct 28, 2026 · @Tabeen Raoof
 
+> **Status:** the starting brief, written before the build and kept as written. Its open questions were settled, or kept open on purpose, in [docs/decisions.md](docs/decisions.md), which wins wherever the two differ.
+
 ## Purpose
 
 This is the starting brief for Claude Code in VS Code: read it, refine the scope and task breakdown with Tabeen, then implement.

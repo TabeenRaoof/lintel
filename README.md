@@ -1,8 +1,12 @@
 # Lintel
 
+[![CI](https://github.com/TabeenRaoof/lintel/actions/workflows/ci.yml/badge.svg)](https://github.com/TabeenRaoof/lintel/actions/workflows/ci.yml)
+
 Lintel is a fictional housing-application portal for Canadian social-housing agencies. This repo builds one feature: when an applicant uploads a CRA **Notice of Assessment (NOA)**, Lintel checks within seconds that it is an NOA (or a Notice of Reassessment), for a required tax year, complete and readable. It warns the applicant if not, and caseworkers review every result.
 
 It is a solo project for the SFBU NVIDIA DGX Spark Hackathon (final presentation Nov 12, 2026).
+
+Python 3.12 and FastAPI on the back end, React and TypeScript on the front end. 208 Python tests (pytest) and 29 front-end tests (Vitest) run on every push, with lint and the build, in GitHub Actions. None needs a model, real data or a secret; one reads CRA's public sample NOA, which isn't committed, and skips itself there.
 
 - Requirements: [Feature Spec](Feature%20Spec%20—%20NOA%20Upload%20Verification.md), [Build Plan](Build%20Plan%20—%20NOA%20Upload%20Verification.md)
 - Decisions: [docs/decisions.md](docs/decisions.md) · Tasks: [docs/tasks.md](docs/tasks.md) · Progress: [docs/progress.md](docs/progress.md)
@@ -46,14 +50,14 @@ Every query is scoped to the caseworker's agency, with a test that proves one ag
 
 ## Setup
 
-Requires [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for the project), Tesseract (`brew install tesseract`), and Node for the front end.
+Requires [uv](https://docs.astral.sh/uv/) (installs Python 3.12 for the project), Tesseract (`brew install tesseract`, or `apt-get install tesseract-ocr` on Ubuntu), and Node for the front end.
 
 ```bash
 uv sync                       # Python dependencies
 cp .env.example .env          # then put real random values in it
 uv run pytest                 # tests
 uv run ruff check .           # lint
-cd frontend && npm install && npm test    # front-end tests
+cd frontend && npm ci && npm test    # front-end tests
 ```
 
 ## Run it
@@ -61,6 +65,8 @@ cd frontend && npm install && npm test    # front-end tests
 ```bash
 docker compose up --build     # Postgres + API + front end on http://localhost:8000
 ```
+
+**Always with `--build` after a pull or a change.** Plain `docker compose up` starts the image you built last time, with the old code and the old pages, and nothing on screen says so.
 
 Or without Docker (SQLite), and the full evaluation and model commands: see [docs/runbooks.md](docs/runbooks.md).
 

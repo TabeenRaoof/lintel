@@ -2,9 +2,7 @@
 
 Oct 27, 2026 · @Tabeen Raoof
 
-## How to use this skeleton
-
-Bracketed prompts are for the author to answer in his own words. Lines marked **Decided** record choices already confirmed. Lines marked **Proposed** need a yes or no. Delete this section before sharing.
+> **Status:** the requirements as written before the build (Oct 27–28), kept as they were except for the template's unanswered prompts, removed on Dec 24. The questions open here were settled, or kept open on purpose, in [docs/decisions.md](docs/decisions.md), which wins wherever the two differ. **Decided** marks a choice confirmed at the time; **Proposed**, one that still needed a yes or no.
 
 ## Summary
 
@@ -29,9 +27,6 @@ Housing agencies receive a blank page or a photo of something else other than an
 | Agency A | municipal housing office, Ontario | It would be great if the system rejects documents that are not NOA |
 | Agency B | municipal housing office, Alberta | Flagging false documents when they are not NOA is very helpful |
 
-- &#91;How many of your \~20 clients required an NOA upload? Your estimate.\]
-- &#91;Was this ever raised as a formal feature request, or only when you asked? Say which, honestly.\]
-
 ## Users and goals
 
 | User | Goal | What they see |
@@ -39,8 +34,6 @@ Housing agencies receive a blank page or a photo of something else other than an
 | Applicant (each adult in the household) | Submit the right documents once, without a callback | Upload slots per adult, an instant check, a plain-language warning if something looks wrong |
 | Caseworker | Review complete, correct files faster | A queue of applications, a checklist per adult, each verdict with its reasons |
 | Agency admin | Match the check to the agency's own policy | Settings for valid documents, the year rule, and warn versus block |
-
-&#91;Add anything the table misses from your client experience, e.g. applicants with limited English or only a phone.\]
 
 ## Scope
 
@@ -160,8 +153,6 @@ Three approaches are compared on the same test sets; synthetic and real results 
 2. Small vision model, fast enough for the instant check (runs on a 32 GB Mac)
 3. Large vision model (32B or 72B) on the DGX Spark, as the thorough check
 
-&#91;Write one sentence on the bar each approach must clear: e.g. a model is only used where it beats the rules baseline on false rejections.\]
-
 ## Review notes (Oct 28)
 
 A technical and business review of this spec found the items below; the full findings table is in the Build Plan. Proposed items need a decision, Verify items need checking.
@@ -219,7 +210,6 @@ The Spark runs only the large-model check. Real NOAs never go on it (shared mach
 | The large model is too slow for the instant check | Two tiers: fast check at upload, large model in the background |
 | Limited DGX Spark time (one-hour slots) | Benchmark about 20 items per model in the first slot, then size the runs |
 | A false warning blocks a legitimate applicant | Warn by default; caseworker override; track the false-rejection rate as the primary metric |
-| \[Add any risk from your client experience\] | \[Mitigation\] |
 
 ## Open questions
 

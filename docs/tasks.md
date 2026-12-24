@@ -21,7 +21,7 @@ Proposed and approved 2026-10-31 ("for now"; changes discussed as they come up).
 | T17 real held-out set | Needs Tabeen (runbook section 4) |
 | T18 write-up | Outline drafted ([presentation-outline.md](presentation-outline.md)); demo pack ready (`python -m lintel.generator.demo`, runbook section 5). **Nov 2:** photo demo pack from the printed-and-photographed pages (`python -m lintel.generator.photo_demo`, decision 67), so the demo shows rules against the model on real photos. **Before Nov 12: a manual run of the whole demo in a real browser** (Tabeen; Claude did a first pass in Chrome on Nov 2, see progress.md) |
 | Extras | Front-end tests (Vitest, 20 tests); CI workflow for GitHub Actions (runs once the repo is pushed; cut-order item 2, done anyway); print pack for real-camera photos (decision 56, runbook section 7): batch 1 photographed Nov 2 (the development set); **batch 2 approved Nov 3** as the honest test (decision 57): built Nov 4 (`data/print-2/`, 20 documents, 45 pages); Tabeen prints and photographs it, and Claude doesn't open the photos before scoring; evaluation code and rules frozen and the commit recorded before it's scored |
-| GitHub push | Done Nov 4 (Tabeen asked): private repo `TabeenRaoof/lintel`, `main` pushed after a secrets and data check of the files and the whole history. Before every push: the same check. The repo stays private (decision 74) |
+| GitHub push | Done Nov 4 (Tabeen asked): private repo `TabeenRaoof/lintel`, `main` pushed after a secrets and data check of the files and the whole history. Before every push: the same check. Private until Dec 24 (decision 74). **Dec 24:** public (decision 81); `main` pushed again after the same check |
 
 ## How to read this
 

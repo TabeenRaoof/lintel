@@ -321,7 +321,7 @@ Northbrook Housing Office, one adult, all 13 files from `demo/photos/batch`, sor
 | G01, invoice (PDF) | Not a Notice of Assessment, "Not recognised" | Don't use |
 | D01, P02's page 2 under another name | Notice of Assessment, tax year 2025, "Duplicate" | Don't use |
 
-"We found 9 documents", and the button said "Add 3 documents". Screenshots: [the top of the table](screens/spark-2026-11-10/batch-table-top.png) and [the tagged rows](screens/spark-2026-11-10/batch-table-tagged.png) (P12's row falls between the two).
+"We found 9 documents", and the button said "Add 3 documents". Screenshots of the top of the table and of the tagged rows are kept on the Mac, like every image (P12's row falls between the two).
 
 - **Sort time:** about 28 s (± 1 s) from clicking Sort to the table, measured on the screen recording of a later run (the John Y application). The Mac on Nov 9 took 15 s. One run each, so no speed claim; why the Spark took longer isn't known.
 - **After "Add 3 documents":** Slots A and B said "Needs attention" (the known "Some pages seem to be missing" warning on photos, progress.md Nov 8), the Proof of Income Statement said "Received", and 2 of 2 required documents were uploaded.
@@ -329,7 +329,7 @@ Northbrook Housing Office, one adult, all 13 files from `demo/photos/batch`, sor
 
 ### The caseworker side
 
-Checked on a second application (the Mark K one; the first was deleted by the sign-in fix, progress.md Nov 10). [The optional documents](screens/spark-2026-11-10/caseworker-optional-documents.png): the Proof of Income Statement "optional, not checked automatically", badge "Not checked"; the ID or status document "Nothing uploaded yet." As designed (decision 78). Also [Slot A's check](screens/spark-2026-11-10/caseworker-slot-a-check.png) and [the audit log](screens/spark-2026-11-10/caseworker-audit-log.png).
+Checked on a second test application (the first was deleted by the sign-in fix, progress.md Nov 10). The optional documents: the Proof of Income Statement "optional, not checked automatically", badge "Not checked"; the ID or status document "Nothing uploaded yet." As designed (decision 78). Screenshots of these, of Slot A's check and of the audit log are kept on the Mac, like every image.
 
 Three oddities, explained on Nov 11 (no code changed):
 - **a) Slot A: "Pages: 2 received; NOA pages: 2" next to "File also contains non-NOA pages".** A misleading label, not a contradiction. "NOA pages" lists *which* pages the rules recognised (`noa_pages.join(', ')` in `CheckDetails.tsx`), not how many: "NOA pages: 2" means page 2 only. The check after confirming is the fast check: the rules alone ("rules · OCR and rules"), which read the joined photos again without the sorter's page labels. Their OCR didn't recognise P01's page 1. So page 1 seemed missing ("pages missing", the applicant's warning), and one of the two pages wasn't an NOA page (`extra_pages`, caseworker only). The Mac gives the same: `noa_pages [2]`, both issues.
